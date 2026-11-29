@@ -53,3 +53,10 @@ Les plans archivés sont destinés à la consultation : les séances ne doivent 
 
 ## Déploiement
 L'application est une page HTML hébergée sur GitHub Pages et utilise Supabase pour l'authentification et la persistance des données. Une configuration Supabase valide est nécessaire pour exécuter l'application.
+
+### Migrations SQL
+Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a besoin. Elles sont numérotées et doivent être exécutées dans l'ordre, dans le SQL Editor de Supabase, **avant** de déployer la version de la page qui les utilise.
+
+| Migration | Requise à partir de | Rôle |
+|---|---|---|
+| [`001_update_session_with_products.sql`](sql/001_update_session_with_products.sql) | V2.13.2 | Modification d'une séance et de ses produits en une seule transaction. |

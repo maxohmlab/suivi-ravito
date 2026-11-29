@@ -2,6 +2,15 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.13.2] — 2026-11-29
+
+### Fiabilité
+- **Modification d'une séance atomique :** la mise à jour de la séance et le remplacement de ses produits passent par la fonction Supabase `update_session_with_products`, en une seule transaction. Une erreur (réseau coupé, onglet fermé) ne peut plus laisser une séance sans produits ou à moitié modifiée.
+- La fonction vérifie aussi côté base que la séance appartient à l'utilisateur, que son plan est actif et que les produits utilisés lui sont accessibles.
+
+### Base de données
+- Migration `sql/001_update_session_with_products.sql` : création de la fonction. Migration additive, sans modification des tables ni des données. **À exécuter avant de déployer cette version.**
+
 ## [V2.13.1] — 2026-11-29
 
 ### Correctifs

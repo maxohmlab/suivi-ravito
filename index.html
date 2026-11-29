@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.13.1 — correctifs (plan de prise, suppression, double enregistrement, exports/imports). Base : V2.13. -->
+  <!-- Suivi Ravito V2.13.2 — modification de séance atomique (RPC update_session_with_products). Base : V2.13.1. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.13.1 MaxOhmLab</title>
+<title>Suivi Ravito — v2.13.2 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -603,7 +603,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.13.1';
+  const APP_VERSION='2.13.2';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -988,10 +988,10 @@
     return data.id;
   }
 
-  async function replaceSessionProducts(sessionId, items, planItems){
-    const {error:delError}=await supabaseClient.from('session_products').delete().eq('session_id',sessionId);
-    if(delError) throw delError;
-    const rows=items.map(it=>{
+  // Lignes session_products d'une séance modifiée. L'écriture se fait côté base, en une seule
+  // transaction, par la fonction update_session_with_products (voir sql/001_…).
+  function buildSessionProductRows(items, planItems){
+    return items.map(it=>{
       const plan=planItems.find(x=>x.id===it.id);
       // When editing a planned session, the current quantity in the form
       // must become the new planned quantity. For a realised session,
@@ -1000,12 +1000,11 @@
         ? Number(it.qty ?? it.plannedQty ?? 0)
         : Number(plan ? (plan.plannedQty ?? plan.qty) : (it.plannedQty ?? it.qty ?? 0));
       return {
-        session_id:sessionId, product_id:it.id,
+        product_id:it.id,
         planned_quantity:plannedQty||0,
         actual_quantity:it.actualQty==null ? (state.type==='realise' ? Number(it.qty)||0 : null) : Number(it.actualQty)
       };
     });
-    if(rows.length){ const {error}=await supabaseClient.from('session_products').insert(rows); if(error) throw error; }
   }
 
   async function deleteSessionDb(id){
@@ -1189,11 +1188,12 @@
         await createSessionDb(session,actualItems,actualItems);
       }else if(isEdit){
         const session={date:dateStr,duration_min:dur,target_cho_h:target,week:week,type:state.type,linkedPlanId:(state.sessions.find(s=>s.id===state.editingSessionId)||{}).linkedPlanId||null,notes};
-        const metrics=state.type==='realise'?metricsForItems(items,dur):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const {error}=await supabaseClient.from('sessions').update({session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes}).eq('id',state.editingSessionId).eq('user_id',state.user.id);
-        if(error)throw error;
+        const metrics=state.type==='realise'?metricsForItems(items,dur):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const sessionPayload={session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes};
         const existing=state.sessions.find(s=>s.id===state.editingSessionId),planItems=existing&&existing.type==='realise'&&existing.linkedPlanId?(state.sessions.find(s=>s.id===existing.linkedPlanId)||{}).items||[]:existing&&existing.items||[];
         const itemsForDb=items.map(it=>Object.assign({},it,{actualQty:state.type==='realise'?it.qty:null,plannedQty:state.type==='plan'?it.qty:((planItems.find(x=>x.id===it.id)||{}).qty||0)}));
-        await replaceSessionProducts(state.editingSessionId,itemsForDb,planItems);
+        // Séance + produits en une seule transaction : en cas d'échec, rien n'est modifié.
+        const {error}=await supabaseClient.rpc('update_session_with_products',{p_session_id:state.editingSessionId,p_session:sessionPayload,p_products:buildSessionProductRows(itemsForDb,planItems)});
+        if(error)throw error;
       }else{
         const session={date:dateStr,duration_min:dur,target_cho_h:target,week:week,type:state.type,linkedPlanId:null,notes};
         const itemsForDb=items.map(it=>Object.assign({},it,{plannedQty:it.qty,actualQty:state.type==='realise'?it.qty:null}));
@@ -1467,5 +1467,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.13.1 -->
+<!-- Suivi Ravito v2.13.2 -->
 </html>
