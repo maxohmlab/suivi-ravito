@@ -2,6 +2,36 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.13.1] — 2026-11-29
+
+### Correctifs
+- **Plan de prise — électrolytes :** quand il y a plus de gélules que d'heures, elles sont regroupées à chaque heure pleine au lieu de s'empiler en fin de séance (6 gélules sur 2h20 : 3 à 1h00 et 3 à 2h00, au lieu d'une à 1h00, une à 2h00 et quatre à 2h18).
+- **Plan de prise — demi-quantités :** une quantité non entière n'est plus arrondie. 2,5 gels donnent 3 prises, dont une de 0,5.
+- **Durées :** plus d'affichage « 1h60 » avec une durée décimale. La durée saisie est arrondie à la minute.
+- **Suppression d'une séance :** une seule confirmation au lieu de deux.
+- **Suppression d'une prévision déjà réalisée :** un avertissement explique que la séance réalisée sera conservée mais perdra son lien (comparaison « Prévu → Réalisé » et point sur la ligne d'exécution).
+- **Enregistrement d'une séance :** un double clic sur « Enregistrer » ne crée plus deux séances. Le bouton est désactivé pendant l'enregistrement.
+- **Suppression d'un produit utilisé :** message clair indiquant qu'un produit présent dans une séance (plans archivés compris) ne peut pas être supprimé.
+
+### Partage
+- **« Copier pour Strava » :** le résumé se termine par un lien vers Suivi Ravito (https://maxohmlab.github.io/suivi-ravito/).
+
+### Données
+- **« Exporter mes données » :** l'export contient désormais tous les plans (actif et archivés) avec leurs séances, au lieu du seul plan consulté.
+- **Export / import des produits :** les boutons fonctionnent de nouveau (logique d'`index-v1.html` adaptée à Supabase).
+  - L'export contient les produits personnels, au format compatible V1.
+  - L'import ajoute uniquement les nouveaux produits. Sont ignorés les doublons (même nom et même unité), les produits de référence et les entrées invalides.
+  - L'import ne remplace jamais la bibliothèque, puisqu'un produit utilisé ne peut pas être supprimé.
+  - Accepte les fichiers V1 et les exports complets V2.
+
+### Aide et documentation
+- Onglet « Aide » : la carte « Données & export » décrit l'export complet, l'export/import des produits et le lien ajouté au résumé Strava.
+- README mis à jour (export complet, export/import des produits, lien dans le résumé Strava).
+
+### Reporté (nécessite une évolution SQL)
+- Rendre atomique la modification d'une séance : `replaceSessionProducts` supprime puis réinsère les produits, et une erreur entre les deux laisse la séance sans produits.
+- Rendre atomique la création d'un plan (création, archivage de l'ancien plan, activation du nouveau).
+
 ## [V2.13] — 2026-10-15
 
 ### Gestion des plans

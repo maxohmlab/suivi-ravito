@@ -36,8 +36,9 @@ Les plans archivés sont destinés à la consultation : les séances ne doivent 
 - Suivi de l'exécution au fil du temps et comparaison avec la cible.
 
 ### Partage et données
-- Génération d'un résumé copiable pour Strava.
-- Export des données.
+- Génération d'un résumé copiable pour Strava, terminé par un lien vers l'application.
+- Export complet des données en JSON : tous les plans (actif et archivés) avec leurs séances, les produits et le profil.
+- Export et import des produits personnels en JSON (compatible avec les fichiers de la V1). L'import ajoute uniquement les nouveaux produits, sans modifier la bibliothèque existante.
 - Authentification et stockage des données via Supabase.
 
 ## Principes de fonctionnement

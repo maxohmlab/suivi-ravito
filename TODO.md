@@ -36,7 +36,7 @@ Les éléments ci-dessous sont des pistes pour V3 et les versions suivantes. Leu
 - [ ] Ne pas intégrer automatiquement des estimations imprécises dans le calcul CHO/h.
 
 ### Partage / visibilité
-- [ ] Ajouter le lien Suivi Ravito au résumé « Copier pour Strava ».
+- [x] Ajouter le lien Suivi Ravito au résumé « Copier pour Strava » (V2.13.1).
 
 ## Principes à conserver
 - Garder l'outil simple et rapide.

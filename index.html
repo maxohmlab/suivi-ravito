@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.13 — multi-plans, archives consultables en lecture seule. Base : V2.12.1. -->
+  <!-- Suivi Ravito V2.13.1 — correctifs (plan de prise, suppression, double enregistrement, exports/imports). Base : V2.13. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.13 MaxOhmLab</title>
+<title>Suivi Ravito — v2.13.1 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -563,7 +563,9 @@
 
     <div class="card">
       <h2>Données &amp; export</h2>
-      <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle.</p>
+      <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil.</p>
+      <p>Ta bibliothèque de produits personnels peut aussi être exportée ou importée seule, avec les boutons « Exporter mes produits » et « Importer des produits » de l'onglet Séance. L'import ajoute uniquement les nouveaux produits : les produits déjà présents (même nom et même unité) et les produits de référence sont ignorés, et ta bibliothèque existante n'est pas modifiée.</p>
+      <p>Le bouton « Copier pour Strava » d'une séance réalisée copie un résumé de tes apports, terminé par un lien vers Suivi Ravito, à coller dans la description de ton activité.</p>
       <div class="actions">
         <button class="btn ghost" id="exportBtn">⬇ Exporter mes données (JSON)</button>
       </div>
@@ -601,6 +603,22 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
+  const APP_VERSION='2.13.1';
+  const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
+  // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
+  function fmtHM(min){
+    const total=Math.max(0,Math.round(Number(min)||0)),h=Math.floor(total/60),m=total%60;
+    return h+'h'+String(m).padStart(2,'0');
+  }
+  function fmtClock(min){
+    const total=Math.max(0,Math.round(Number(min)||0));
+    return total>=60?fmtHM(total):total+' min';
+  }
+  function downloadJson(payload,filename){
+    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  }
+  function todayIso(){return new Date().toISOString().slice(0,10);}
   function normalizeProduct(p){
     return {
       id:p.id,
@@ -881,6 +899,8 @@
     const {error}=await supabaseClient.from('products').delete().eq('id',id).eq('user_id',state.user.id);
     if(error) throw error;
   }
+  // 23503 = foreign_key_violation : le produit est référencé par session_products (ON DELETE RESTRICT).
+  function isProductInUseError(err){return !!err&&(err.code==='23503'||/foreign key/i.test(err.message||''));}
 
   // ---------------- SUPABASE SESSIONS ----------------
   function sessionFromDb(row,items){
@@ -910,10 +930,11 @@
     };
   }
 
+  const SESSION_SELECT='id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))';
   async function loadSessionsFromSupabase(){
     const {data,error}=await supabaseClient
       .from('sessions')
-      .select('id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))')
+      .select(SESSION_SELECT)
       .eq('plan_id',state.selectedPlanId).order('session_date',{ascending:true});
     if(error) throw error;
     state.sessions=(data||[]).map(r=>sessionFromDb(r,r.session_products||[]));
@@ -1001,7 +1022,8 @@
   function durationMinutes(){
     const h=parseFloat(document.getElementById('durH').value)||0;
     const m=parseFloat(document.getElementById('durM').value)||0;
-    return h*60+m;
+    // Minutes entières : une durée décimale (ex. 1,999 h) ne doit pas produire 119,94 min.
+    return Math.round(h*60+m);
   }
 
   // ---------------- RENDER: BIB / SETTINGS ----------------
@@ -1073,7 +1095,11 @@
       const id=e.currentTarget.getAttribute('data-del'),prod=state.products.find(p=>p.id===id); if(!prod||prod.isDefault)return;
       if(!confirm('Supprimer "'+prod.name+'" ?'))return;
       try{ await deleteProduct(id); state.products=state.products.filter(p=>p.id!==id); delete state.quantities[id]; renderProducts(); renderSolverOptions(); updateSummary(); }
-      catch(err){console.error(err);alert('Impossible de supprimer ce produit : '+err.message);}
+      catch(err){
+        console.error(err);
+        if(isProductInUseError(err))alert('« '+prod.name+' » est utilisé dans au moins une séance (plans archivés compris) : il ne peut pas être supprimé sans fausser l\'historique.\n\nTu peux toujours modifier sa fiche avec ✎.');
+        else alert('Impossible de supprimer ce produit : '+err.message);
+      }
     }));
     document.querySelectorAll('[data-edit]').forEach(btn=>btn.addEventListener('click',e=>{state.editingId=e.currentTarget.getAttribute('data-edit');renderProducts();}));
     document.querySelectorAll('[data-cancel]').forEach(btn=>btn.addEventListener('click',()=>{state.editingId=null;renderProducts();}));
@@ -1110,23 +1136,49 @@
   }
   function renderTimingPlan(){
     const container=document.getElementById('timingPlan'),dur=durationMinutes(),hours=dur/60,products=allProducts(),hydroItems=[],electroItems=[],choItems=[];
-    products.forEach(p=>{const q=state.quantities[p.id]||0;if(q<=0)return;if(p.cat==='Hydratation')hydroItems.push({name:p.name,qty:q});else if(p.cat==='Électrolytes'){const n=Math.max(1,Math.round(q));for(let i=0;i<n;i++)electroItems.push({name:p.name,unit:p.unit});}else choItems.push({name:p.name,unit:p.unit,qty:q});});
+    products.forEach(p=>{const q=state.quantities[p.id]||0;if(q<=0)return;if(p.cat==='Hydratation')hydroItems.push({name:p.name,qty:q});else if(p.cat==='Électrolytes')electroItems.push({name:p.name,unit:p.unit,qty:q});else choItems.push({name:p.name,unit:p.unit,qty:q});});
     if(dur<=0||(hydroItems.length===0&&electroItems.length===0&&choItems.length===0)){container.innerHTML='<div class="empty">Ajoute une durée et au moins un produit ci-dessus pour générer un plan de prise.</div>';return;}
-    let html='',durH=Math.floor(dur/60),durM=Math.round(dur%60),durLabel=durH>0?durH+'h'+String(durM).padStart(2,'0'):dur+' min',sectionsCount=(hydroItems.length>0?1:0)+(electroItems.length>0?1:0)+(choItems.length>0?1:0),multi=sectionsCount>1;
+    let html='',durLabel=fmtClock(dur),sectionsCount=(hydroItems.length>0?1:0)+(electroItems.length>0?1:0)+(choItems.length>0?1:0),multi=sectionsCount>1;
+    const round2=x=>Math.round(x*100)/100;
+    // Une prise = un horaire ; la quantité n'est affichée que si elle diffère de 1 (ex. « 0,5 × », « 3 × »).
+    const timingRow=(t,name,unit,qty)=>'<div class="timing-row"><div class="timing-time">'+fmtClock(t)+'</div><div class="timing-name">'+(qty!==1?'<b>'+fmt(qty,2)+' ×</b> ':'')+esc(name)+' <span class="u">('+esc(unit)+')</span></div></div>';
     if(hydroItems.length>0){const totalQty=hydroItems.reduce((s,it)=>s+it.qty,0),recommended=Math.max(1,Math.round(hours)),names=hydroItems.map(it=>it.name).join(' + ');html+='<div class="timing-hydro"><div class="timing-hydro-title">💧 '+esc(names)+'</div><div class="timing-hydro-body">Départ <b>0:00</b> — petite gorgée toutes les <b>15 min</b> tout au long de la séance. Rythme visé : ~1 dose/h, soit environ <b>'+recommended+'</b> dose(s) sur cette séance de '+durLabel+'. '+(totalQty<recommended?'Tu as prévu <b>'+fmt(totalQty,1)+'</b> — complète avec de l\'eau si ça ne suffit pas.':'Tu as prévu <b>'+fmt(totalQty,1)+'</b>, ça couvre le rythme visé.')+'</div></div>';}
-    if(electroItems.length>0){if(multi)html+='<div class="cat-title">Électrolytes — 1 par heure, en complément de la boisson</div>';html+=electroItems.map((it,idx)=>{let t=(idx+1)*60;if(t>dur)t=Math.max(1,dur-2);const h=Math.floor(t/60),mm=Math.round(t%60),label=h>0?h+'h'+String(mm).padStart(2,'0'):Math.round(t)+' min';return '<div class="timing-row"><div class="timing-time">'+label+'</div><div class="timing-name">'+esc(it.name)+' <span class="u">('+esc(it.unit)+')</span></div></div>';}).join('');}
-    if(choItems.length>0){if(multi)html+='<div class="cat-title">Gels &amp; gommes — espacés pour la digestion des glucides</div>';const weighted=choItems.map(it=>({name:it.name,unit:it.unit,weight:Math.max(1,Math.round(it.qty))})),N=weighted.reduce((s,it)=>s+it.weight,0),assigned=weighted.map(()=>0),order=[];for(let k=1;k<=N;k++){let bestIdx=-1,bestScore=-Infinity;weighted.forEach((it,idx)=>{const score=k*it.weight/N-assigned[idx];if(score>bestScore){bestScore=score;bestIdx=idx;}});assigned[bestIdx]++;order.push(weighted[bestIdx]);}html+=order.map((it,idx)=>{const t=dur*(idx+1)/(N+1),h=Math.floor(t/60),mm=Math.round(t%60),label=h>0?h+'h'+String(mm).padStart(2,'0'):Math.round(t)+' min';return '<div class="timing-row"><div class="timing-time">'+label+'</div><div class="timing-name">'+esc(it.name)+' <span class="u">('+esc(it.unit)+')</span></div></div>';}).join('');}
+    if(electroItems.length>0){
+      if(multi)html+='<div class="cat-title">Électrolytes — 1 prise par heure, en complément de la boisson</div>';
+      // Une prise à chaque heure pleine. S'il y a plus d'unités que d'heures, elles sont regroupées
+      // (6 gélules sur 2h20 → 3 à 1h00, 3 à 2h00) au lieu de s'empiler en fin de séance.
+      const slotCount=Math.max(1,Math.floor(dur/60)),slotTime=k=>dur>=60?(k+1)*60:Math.max(1,dur-2),units=[];
+      electroItems.forEach(it=>{const whole=Math.floor(it.qty+1e-9),frac=round2(it.qty-whole);if(frac>0)units.push({it,qty:frac});for(let i=0;i<whole;i++)units.push({it,qty:1});});
+      const base=Math.floor(units.length/slotCount),extra=units.length%slotCount;
+      let cursor=0;
+      for(let k=0;k<slotCount&&cursor<units.length;k++){
+        const take=base+(k<extra?1:0),grouped=[];
+        units.slice(cursor,cursor+take).forEach(u=>{const g=grouped.find(x=>x.it===u.it);if(g)g.qty=round2(g.qty+u.qty);else grouped.push({it:u.it,qty:u.qty});});
+        cursor+=take;
+        grouped.forEach(g=>{html+=timingRow(slotTime(k),g.it.name,g.it.unit,g.qty);});
+      }
+    }
+    if(choItems.length>0){if(multi)html+='<div class="cat-title">Gels &amp; gommes — espacés pour la digestion des glucides</div>';
+      // Une quantité non entière compte une prise de plus : 2,5 gels = 2 gels entiers + une prise de 0,5 (la dernière).
+      const weighted=choItems.map(it=>({name:it.name,unit:it.unit,qty:it.qty,weight:Math.max(1,Math.ceil(it.qty-1e-9))})),N=weighted.reduce((s,it)=>s+it.weight,0),assigned=weighted.map(()=>0),order=[];
+      for(let k=1;k<=N;k++){let bestIdx=-1,bestScore=-Infinity;weighted.forEach((it,idx)=>{const score=k*it.weight/N-assigned[idx];if(score>bestScore){bestScore=score;bestIdx=idx;}});assigned[bestIdx]++;order.push({it:weighted[bestIdx],n:assigned[bestIdx]});}
+      html+=order.map((o,idx)=>{const qty=o.n===o.it.weight?round2(o.it.qty-(o.it.weight-1)):1;return timingRow(dur*(idx+1)/(N+1),o.it.name,o.it.unit,qty);}).join('');}
     container.innerHTML=html;
   }
 
   // ---------------- SAVE SESSION ----------------
+  // Verrou anti double clic : un second clic pendant l'enregistrement créerait une seconde séance.
+  let savingSession=false;
   document.getElementById('saveBtn').addEventListener('click',async()=>{
+    if(savingSession)return;
     if(!state.activePlan||state.selectedPlanId!==state.activePlan.id){alert('Ce plan est archivé et consultable uniquement.');return;}
     const products=allProducts(),items=[]; products.forEach(p=>{const q=state.quantities[p.id]||0;if(q>0)items.push({id:p.id,name:p.name,qty:q,unit:p.unit,cho:p.cho,na:p.na,caf:p.caf,cat:p.cat});});
     if(items.length===0){alert('Ajoute au moins un produit avant d\'enregistrer.');return;}
     const dur=durationMinutes(),target=parseFloat(document.getElementById('targetInput').value)||null,dateStr=document.getElementById('sessDate').value,week=document.getElementById('sessWeek').value.trim(),notes=document.getElementById('sessNotes').value.trim(),isEdit=!!state.editingSessionId,isConverting=isEdit&&state.editingSessionOriginalType==='plan'&&state.type==='realise';
     if(!dateStr){alert('Une date est requise pour enregistrer la séance.');return;}
     if(dur<=0){alert('La durée doit être supérieure à 0.');return;}
+    const saveBtn=document.getElementById('saveBtn'),saveLabel=saveBtn.textContent;
+    savingSession=true;saveBtn.disabled=true;saveBtn.textContent='Enregistrement…';
     try{
       if(isConverting){
         const plan=state.sessions.find(s=>s.id===state.editingSessionId);
@@ -1149,7 +1201,8 @@
       }
       await loadSessionsFromSupabase(); exitEditSessionMode(); renderNextBanner();renderPlanList();renderHistList();switchTab(state.type==='plan'?'planifiees':'historique'); resetForm(false);
       alert(isConverting?'Séance réalisée enregistrée — la prévision d\'origine reste dans "Planifiées" pour comparaison.':isEdit?'Séance mise à jour.':(state.type==='plan'?'Séance planifiée enregistrée.':'Séance enregistrée dans l\'historique.'));
-    }catch(err){console.error(err);alert('Impossible d\'enregistrer la séance : '+err.message);}
+    }catch(err){console.error(err);saveBtn.textContent=saveLabel;alert('Impossible d\'enregistrer la séance : '+err.message);}
+    finally{savingSession=false;saveBtn.disabled=!isSelectedPlanActive();}
   });
 
   function resetForm(showDate=true){
@@ -1168,7 +1221,7 @@
     if(!isSelectedPlanActive()){alert('Ce plan est archivé et consultable uniquement.');return;}
     const session=state.sessions.find(s=>s.id===id);if(!session)return;
     state.type=session.type||'plan';document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-type')===state.type));
-    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=session.duration_min||0;document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';
+    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=Math.round(Number(session.duration_min)||0);document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';
     state.quantities={};(session.items||[]).forEach(item=>{if(item.id)state.quantities[item.id]=item.qty;});
     document.getElementById('sessNotes').value=session.notes||'';state.editingSessionId=id;state.editingSessionOriginalType=session.type||'plan';document.getElementById('saveBtn').textContent='Mettre à jour la séance';document.getElementById('cancelEditBtn').style.display='block';const banner=document.getElementById('editingBanner');banner.style.display='block';banner.innerHTML='Modification de : <b style="color:var(--text)">'+(session.week?esc(session.week)+' — ':'')+(session.type==='plan'?'Prévision':'Réalisé')+'</b>';renderProducts();renderSolverOptions();updateSummary();switchTab('seance');
   }
@@ -1178,21 +1231,47 @@
     const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div></div>';
   }
   function sessionRowHTML(s){
-    const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).join(' · '),durTxt=Math.floor(hours)+'h'+String(Math.round((s.duration_min||0)%60)).padStart(2,'0'),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
+    const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).join(' · '),durTxt=fmtHM(s.duration_min),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     const canEdit=!!state.activePlan&&state.selectedPlanId===state.activePlan.id;
     return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+'<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+'</div>'+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button></div>':'')+'</div>';
   }
   function categoryEmoji(cat){if(cat==='Hydratation')return '💧';if(cat==='Électrolytes')return '🧂';if(cat==='Gels')return '🍯';if(cat==='Gommes')return '🍬';if(cat==='Barres')return '🍫';if(cat==='Compotes')return '🍎';return '🔹';}
   function itemEmoji(it){return categoryEmoji(it.cat);}
-  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durH=Math.floor((s.duration_min||0)/60),durM=Math.round((s.duration_min||0)%60),durTxt=durH>0?durH+'h'+String(durM).padStart(2,'0'):(s.duration_min||0)+' min',lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h)');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));return lines.join('\n');}
+  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durTxt=fmtClock(s.duration_min),lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h)');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));lines.push('');lines.push('📊 Planifié avec Suivi Ravito : '+APP_URL);return lines.join('\n');}
   async function copyToClipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true;}catch(e){}}try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.left='-9999px';document.body.appendChild(ta);ta.focus();ta.select();const ok=document.execCommand('copy');document.body.removeChild(ta);return ok;}catch(e){return false;}}
-  function bindSessionRowEvents(){
-    document.querySelectorAll('[data-hid]').forEach(btn=>btn.addEventListener('click',async e=>{if(!isSelectedPlanActive()){alert('Un plan archivé est consultable uniquement.');return;}const id=e.currentTarget.getAttribute('data-hid');if(!confirm('Supprimer cette séance ?'))return;try{await deleteSessionDb(id);state.sessions=state.sessions.filter(s=>s.id!==id);if(state.editingSessionId===id)exitEditSessionMode();renderNextBanner();renderPlanList();renderHistList();}catch(err){alert('Impossible de supprimer cette séance : '+err.message);}}));
-    document.querySelectorAll('[data-hedit]').forEach(btn=>btn.addEventListener('click',e=>enterEditSession(e.currentTarget.getAttribute('data-hedit'))));
-    document.querySelectorAll('[data-hcopy]').forEach(btn=>btn.addEventListener('click',async e=>{const target=e.currentTarget,id=target.getAttribute('data-hcopy'),s=state.sessions.find(x=>x.id===id);if(!s)return;const text=buildStravaSummary(s),original=target.textContent;const ok=await copyToClipboard(text);target.textContent=ok?'✓ Copié !':'⚠ Copie impossible';setTimeout(()=>{target.textContent=original;if(!ok)window.prompt('Copie automatique impossible — sélectionne et copie ce texte :',text);},1600);}));
+  async function deleteSessionFromList(id){
+    if(!isSelectedPlanActive()){alert('Un plan archivé est consultable uniquement.');return;}
+    const session=state.sessions.find(s=>s.id===id);if(!session)return;
+    const linked=session.type==='plan'?state.sessions.filter(x=>x.linkedPlanId===id):[];
+    let msg='Supprimer cette séance ?';
+    if(linked.length){
+      const dates=linked.map(x=>x.date?new Date(x.date+'T00:00:00').toLocaleDateString('fr-FR'):'sans date').join(', ');
+      msg='Cette prévision a déjà été réalisée (séance du '+dates+').\n\nSi tu la supprimes, la séance réalisée est conservée mais perd son lien avec la prévision : la comparaison « Prévu → Réalisé » et son point sur la ligne d\'exécution du graphique disparaîtront.\n\nSupprimer quand même ?';
+    }
+    if(!confirm(msg))return;
+    try{
+      await deleteSessionDb(id);
+      if(state.editingSessionId===id){exitEditSessionMode();resetForm();}
+      // Recharger plutôt que filtrer localement : le lien des séances réalisées a pu être modifié côté base.
+      await loadSessionsFromSupabase();
+      renderNextBanner();renderPlanList();renderHistList();renderChart();
+    }catch(err){console.error(err);alert('Impossible de supprimer cette séance : '+err.message);}
   }
-  function renderPlanList(){const el=document.getElementById('planList'),list=state.sessions.filter(s=>s.type==='plan').slice().sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));if(list.length===0){el.innerHTML='<div class="empty">Aucune séance planifiée pour l\'instant.</div>';return;}el.innerHTML=list.map(sessionRowHTML).join('');bindSessionRowEvents();}
-  function renderHistList(){const el=document.getElementById('histList'),list=state.sessions.filter(s=>s.type==='realise').slice().sort((a,b)=>(a.date||'0000').localeCompare(b.date||'0000')).reverse();if(list.length===0){el.innerHTML='<div class="empty">Aucune séance enregistrée pour l\'instant.</div>';return;}el.innerHTML=list.map(sessionRowHTML).join('');bindSessionRowEvents();}
+  async function copyStravaFromList(target){
+    const id=target.getAttribute('data-hcopy'),s=state.sessions.find(x=>x.id===id);if(!s)return;
+    const text=buildStravaSummary(s),original=target.textContent;const ok=await copyToClipboard(text);
+    target.textContent=ok?'✓ Copié !':'⚠ Copie impossible';
+    setTimeout(()=>{target.textContent=original;if(!ok)window.prompt('Copie automatique impossible — sélectionne et copie ce texte :',text);},1600);
+  }
+  // Délégation : un seul écouteur par liste, posé une fois au chargement. Auparavant, chaque rendu
+  // rattachait des écouteurs à tous les boutons du document, d'où deux confirmations de suppression.
+  ['planList','histList'].forEach(listId=>document.getElementById(listId).addEventListener('click',e=>{
+    const del=e.target.closest('[data-hid]');if(del){deleteSessionFromList(del.getAttribute('data-hid'));return;}
+    const edit=e.target.closest('[data-hedit]');if(edit){enterEditSession(edit.getAttribute('data-hedit'));return;}
+    const copy=e.target.closest('[data-hcopy]');if(copy)copyStravaFromList(copy);
+  }));
+  function renderPlanList(){const el=document.getElementById('planList'),list=state.sessions.filter(s=>s.type==='plan').slice().sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));if(list.length===0){el.innerHTML='<div class="empty">Aucune séance planifiée pour l\'instant.</div>';return;}el.innerHTML=list.map(sessionRowHTML).join('');}
+  function renderHistList(){const el=document.getElementById('histList'),list=state.sessions.filter(s=>s.type==='realise').slice().sort((a,b)=>(a.date||'0000').localeCompare(b.date||'0000')).reverse();if(list.length===0){el.innerHTML='<div class="empty">Aucune séance enregistrée pour l\'instant.</div>';return;}el.innerHTML=list.map(sessionRowHTML).join('');}
 
   // ---------------- CHART ----------------
   const CHART_COLORS={bg:'#1b1f27',border:'#2e3444',textDim:'#9099ac',text:'#f3f2ed',cho:'#ff8a3d',na:'#3fc7c1',good:'#4ade80',warn:'#fbbf24',bad:'#f87171'};
@@ -1284,10 +1363,83 @@
   ['durH','durM','targetInput'].forEach(id=>document.getElementById(id).addEventListener('input',updateSummary));
 
   // ---------------- JSON EXPORT / IMPORT ----------------
-  document.getElementById('exportBtn').addEventListener('click',()=>{
-    const payload={exported_at:new Date().toISOString(),profile:state.profile,sessions:state.sessions,products:state.products};
-    const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
-    a.href=url;a.download='suivi-ravito-export-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  // Export complet : tous les plans (actif et archivés) avec leurs séances, pas seulement le plan consulté.
+  async function buildFullExport(){
+    const [plansRes,sessionsRes]=await Promise.all([
+      supabaseClient.from('plans').select('id,name,race_name,race_date,status,created_at,archived_at').eq('user_id',state.user.id).order('created_at',{ascending:true}),
+      supabaseClient.from('sessions').select(SESSION_SELECT).eq('user_id',state.user.id).order('session_date',{ascending:true})
+    ]);
+    if(plansRes.error)throw plansRes.error;
+    if(sessionsRes.error)throw sessionsRes.error;
+    const sessions=(sessionsRes.data||[]).map(r=>sessionFromDb(r,r.session_products||[]));
+    const plans=(plansRes.data||[]).map(p=>Object.assign({},p,{sessions:sessions.filter(s=>s.planId===p.id)}));
+    const orphans=sessions.filter(s=>!s.planId||!plans.some(p=>p.id===s.planId));
+    const payload={
+      app:'suivi-ravito',app_version:APP_VERSION,format_version:2,exported_at:new Date().toISOString(),
+      profile:state.profile,plans:plans,products:state.products
+    };
+    if(orphans.length)payload.sessions_without_plan=orphans;
+    return {payload,planCount:plans.length,sessionCount:sessions.length};
+  }
+  document.getElementById('exportBtn').addEventListener('click',async e=>{
+    const btn=e.currentTarget;if(btn.disabled)return;
+    btn.disabled=true;
+    try{
+      const {payload,planCount,sessionCount}=await buildFullExport();
+      downloadJson(payload,'suivi-ravito-export-'+todayIso()+'.json');
+      alert('Export terminé : '+planCount+' plan(s) et '+sessionCount+' séance(s).');
+    }catch(err){console.error(err);alert('Impossible d\'exporter tes données : '+err.message);}
+    finally{btn.disabled=false;}
+  });
+
+  // ---------------- PRODUCTS EXPORT / IMPORT ----------------
+  // Repris d'index-v1.html, adapté à Supabase : seuls les produits personnels sont exportés
+  // (les produits de référence existent déjà pour tout le monde). L'import ajoute les nouveaux
+  // produits sans jamais remplacer la bibliothèque : un produit utilisé ne peut pas être supprimé.
+  // Format compatible V1 : {products:[{name,unit,cho,na,caf,cat,note}]}.
+  function productKey(p){return (p.name||'').trim().toLowerCase()+'|'+(p.unit||'unité').trim().toLowerCase();}
+  document.getElementById('exportProductsBtn').addEventListener('click',()=>{
+    const own=state.products.filter(p=>!p.isDefault);
+    if(!own.length){alert('Tu n\'as pas encore de produit personnel à exporter (les produits de référence sont disponibles pour tous).');return;}
+    const products=own.map(p=>({name:p.name,unit:p.unit,cho:p.cho,na:p.na,caf:p.caf,cat:p.cat,note:p.note||''}));
+    downloadJson({app:'suivi-ravito',app_version:APP_VERSION,type:'products',exported_at:new Date().toISOString(),products},'ravito-produits-'+todayIso()+'.json');
+  });
+  document.getElementById('importProductsBtn').addEventListener('click',()=>document.getElementById('importProductsFile').click());
+  document.getElementById('importProductsFile').addEventListener('change',e=>{
+    const input=e.target,file=input.files[0];
+    if(!file)return;
+    const reader=new FileReader();
+    reader.onload=async evt=>{
+      const btn=document.getElementById('importProductsBtn');
+      try{
+        let data;
+        try{data=JSON.parse(evt.target.result);}catch(_){throw new Error('le fichier n\'est pas un JSON valide.');}
+        const list=Array.isArray(data)?data:(data&&Array.isArray(data.products)?data.products:null);
+        if(!list)throw new Error('format invalide : attendu un tableau de produits, ou {"products":[...]}.');
+        const known=new Set(state.products.map(productKey)),toInsert=[];let skipped=0;
+        list.forEach(raw=>{
+          if(!raw||typeof raw!=='object'||!String(raw.name||'').trim()){skipped++;return;}
+          // Produits de référence (V1 : isDefault ; export V2 : user_id null) : déjà présents pour tous.
+          if(raw.isDefault===true||(('user_id' in raw)&&raw.user_id==null)){skipped++;return;}
+          const p=normalizeProduct(raw),clean={name:String(p.name).trim(),unit:String(p.unit||'unité').trim()||'unité',cat:String(p.cat||'Autres').trim()||'Autres',note:String(p.note||'').trim(),cho:Math.max(0,p.cho),na:Math.max(0,p.na),caf:Math.max(0,p.caf)};
+          const key=productKey(clean);
+          if(known.has(key)){skipped++;return;}
+          known.add(key);toInsert.push(clean);
+        });
+        if(!toInsert.length){alert('Aucun nouveau produit à importer : '+skipped+' produit(s) du fichier sont déjà dans ta bibliothèque, sont des produits de référence ou sont invalides.');return;}
+        if(!confirm(toInsert.length+' nouveau(x) produit(s) seront ajoutés à ta bibliothèque'+(skipped?' ('+skipped+' ignoré(s) : déjà présents, produits de référence ou invalides)':'')+'.\nTes produits existants ne sont pas modifiés.\n\nContinuer ?'))return;
+        btn.disabled=true;
+        const payload=toInsert.map(p=>({user_id:state.user.id,name:p.name,category:p.cat,unit:p.unit,cho_grams:p.cho,sodium_mg:p.na,caffeine_mg:p.caf,notes:p.note}));
+        const {error}=await supabaseClient.from('products').insert(payload);
+        if(error)throw error;
+        await loadProductsFromSupabase();
+        renderProducts();renderSolverOptions();updateSummary();
+        alert('Import terminé : '+toInsert.length+' produit(s) ajouté(s).');
+      }catch(err){console.error(err);alert('Impossible d\'importer ce fichier : '+err.message);}
+      finally{btn.disabled=false;input.value='';}
+    };
+    reader.onerror=()=>{alert('Impossible de lire ce fichier.');input.value='';};
+    reader.readAsText(file);
   });
 
   // ---------------- PLAN EVENTS ----------------
@@ -1315,5 +1467,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.13 -->
+<!-- Suivi Ravito v2.13.1 -->
 </html>
