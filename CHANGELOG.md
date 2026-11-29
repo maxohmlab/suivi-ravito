@@ -2,6 +2,15 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.13.3] — 2026-11-29
+
+### Fiabilité
+- **Création d'un plan atomique :** l'archivage du plan actif, la création du nouveau plan et la mise à jour du profil passent par la fonction Supabase `create_next_plan`, en une seule transaction. Une erreur ne peut plus laisser un plan en trop ni un compte sans plan actif.
+- Un second appel (double clic, autre onglet resté ouvert) est refusé, et le bouton est désactivé pendant la création.
+
+### Base de données
+- Migration `sql/002_create_next_plan.sql` : création de la fonction, sans modification des tables ni des données. **À exécuter avant de déployer cette version.**
+
 ## [V2.13.2] — 2026-11-29
 
 ### Fiabilité

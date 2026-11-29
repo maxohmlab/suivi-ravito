@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.13.2 — modification de séance atomique (RPC update_session_with_products). Base : V2.13.1. -->
+  <!-- Suivi Ravito V2.13.3 — création de plan atomique (RPC create_next_plan). Base : V2.13.2. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.13.2 MaxOhmLab</title>
+<title>Suivi Ravito — v2.13.3 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -603,7 +603,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.13.2';
+  const APP_VERSION='2.13.3';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -777,20 +777,18 @@
     const raceDate=prompt('Date de la course cible (AAAA-MM-JJ, facultatif) :','')||'';
     if(raceDate&&!/^\d{4}-\d{2}-\d{2}$/.test(raceDate)){alert('Format de date invalide. Utilise AAAA-MM-JJ.');return;}
     if(!confirm('Le plan « '+name.trim()+' » sera créé et le plan actuel sera archivé. Les séances existantes seront conservées. Continuer ?'))return;
+    // Archivage, création et profil en une seule transaction (voir sql/002_…).
+    const btn=document.getElementById('newPlanBtn');btn.disabled=true;
     try{
-      const {data:draft,error:draftError}=await supabaseClient.from('plans').insert({user_id:state.user.id,name:name.trim(),race_name:raceName.trim()||null,race_date:raceDate||null,status:'archived'}).select().single();
-      if(draftError)throw draftError;
-      const {error:archiveError}=await supabaseClient.from('plans').update({status:'archived',archived_at:new Date().toISOString()}).eq('id',state.activePlan.id).eq('user_id',state.user.id);
-      if(archiveError)throw archiveError;
-      const {data:newActive,error:activateError}=await supabaseClient.from('plans').update({status:'active',archived_at:null}).eq('id',draft.id).eq('user_id',state.user.id).select().single();
-      if(activateError)throw activateError;
-      state.plans=state.plans.map(p=>p.id===state.activePlan.id?Object.assign({},p,{status:'archived',archived_at:new Date().toISOString()}):p);
-      state.plans=state.plans.map(p=>p.id===draft.id?newActive:p);
-      state.activePlan=newActive; state.selectedPlanId=newActive.id; applySelectedPlanSettings();
-      await persistSettings();
-      await loadSessionsFromSupabase(); renderPlanManager(); renderBib(); renderNextBanner(); renderPlanList(); renderHistList(); renderChart(); resetForm();
+      const {error}=await supabaseClient.rpc('create_next_plan',{p_current_plan_id:state.activePlan.id,p_name:name.trim(),p_race_name:raceName.trim()||null,p_race_date:raceDate||null});
+      if(error)throw error;
+    }catch(err){console.error(err);btn.disabled=!isSelectedPlanActive();alert('Impossible de créer le nouveau plan : '+err.message+'\nAucune modification n\'a été enregistrée si le serveur a refusé la demande. Recharge la page avant de réessayer.');return;}
+    try{
+      exitEditSessionMode();
+      await loadProfileFromSupabase();await loadPlansFromSupabase();await loadSessionsFromSupabase();
+      renderPlanManager();renderBib();renderNextBanner();renderPlanList();renderHistList();renderChart();resetForm();
       alert('Nouveau plan créé. Le précédent est archivé et ses séances sont conservées.');
-    }catch(err){console.error(err);alert('Impossible de créer le nouveau plan : '+err.message+'\nVérifie l’état des plans dans Supabase avant de réessayer.');}
+    }catch(err){console.error(err);alert('Le nouveau plan est créé, mais l\'affichage n\'a pas pu être actualisé : '+err.message+'\nRecharge la page.');}
   }
 
   // ---------------- AUTH ----------------
@@ -1467,5 +1465,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.13.2 -->
+<!-- Suivi Ravito v2.13.3 -->
 </html>
