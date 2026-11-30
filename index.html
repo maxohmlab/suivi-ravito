@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.13.3 — création de plan atomique (RPC create_next_plan). Base : V2.13.2. -->
+  <!-- Suivi Ravito V2.14 — objectif sodium personnalisé (profil de sudation, conditions, comparaison, graphique). Base : V2.13.3. Nécessite sql/003_sodium.sql. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.13.3 MaxOhmLab</title>
+<title>Suivi Ravito — v2.14 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -119,6 +119,11 @@
   .seg button{flex:1;background:transparent;border:none;color:var(--text-dim);font-weight:600;font-size:13px;padding:9px;cursor:pointer;}
   .seg button.active{background:var(--cho);color:#1a1206;}
   .hint{font-size:12px;color:var(--text-dimmer);margin-top:4px;}
+  .stat .sub{font-size:11px;color:var(--text-dim);margin-top:2px;}
+  .cond-chip{display:inline-block;font-size:10.5px;color:var(--text-dim);margin-left:6px;}
+  .sweat-grid{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px;}
+  .sweat-grid .field{min-width:130px;}
+  .seg.metric button.active[data-metric="na"]{background:var(--na);color:#06201f;}
   .hint button.link{background:none;border:none;color:var(--cho);font-weight:600;cursor:pointer;padding:0;font-size:12px;text-decoration:underline;}
 
   /* ---------- SUMMARY / GAUGE ---------- */
@@ -209,7 +214,7 @@
   .hist-tag.realise{background:rgba(255,138,61,0.15);color:var(--cho);}
   .hist-bar-track{background:var(--surface-3);border-radius:6px;height:8px;margin-top:9px;overflow:hidden;}
   .hist-bar-fill{height:100%;border-radius:6px;transition:width .3s;}
-  .hist-figs{display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-dim);margin-top:5px;}
+  .hist-figs{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;font-size:11.5px;color:var(--text-dim);margin-top:5px;}
   .hist-figs b{color:var(--text);font-family:'JetBrains Mono';}
   .hist-items{font-size:11.5px;color:var(--text-dimmer);margin-top:7px;}
   .hist-copy-row{margin-top:10px;}
@@ -403,7 +408,42 @@
           <label>Cible CHO (g/h)</label>
           <input type="number" id="targetInput" min="0" step="1" placeholder="—">
         </div>
+        <div class="field">
+          <label>Objectif sodium (mg/h)</label>
+          <input type="number" id="naTargetInput" min="0" step="10" placeholder="—">
+        </div>
       </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Conditions</label>
+          <div class="seg" id="condSeg">
+            <button type="button" class="cond-btn" data-cond="frais">Frais</button>
+            <button type="button" class="cond-btn active" data-cond="tempere">Tempéré</button>
+            <button type="button" class="cond-btn" data-cond="chaud">Chaud</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint" id="naSuggestion"></div>
+      <details class="custom-add" id="sweatProfile">
+        <summary>Mon profil de sudation</summary>
+        <div class="hint">Commun à tous tes plans. Il sert à suggérer l'objectif sodium : <b>taux de sudation × sodium de la sueur × part à compenser × conditions</b> (frais ×0,8 · tempéré ×1 · chaud ×1,3).</div>
+        <div class="sweat-grid">
+          <div class="field">
+            <label>Sudation (L/h)</label>
+            <input type="number" id="sweatRateInput" min="0" max="5" step="0.1" placeholder="ex: 0,8">
+          </div>
+          <div class="field">
+            <label>Sodium sueur (mg/L)</label>
+            <input type="number" id="sweatNaInput" min="0" max="5000" step="10" placeholder="ex: 900">
+          </div>
+          <div class="field">
+            <label>Part à compenser (%)</label>
+            <input type="number" id="sweatPctInput" min="1" max="100" step="5" placeholder="ex: 60">
+          </div>
+        </div>
+        <div class="hint">Taux de sudation : pèse-toi avant et après une sortie d'1 h sans boire (1 kg perdu ≈ 1 L/h). Sodium de la sueur : test de sudation, ou entre 400 et 1 500 mg/L environ si tu ne le connais pas. Part à compenser : souvent 50 à 80 %.</div>
+        <button class="btn ghost small" style="margin-top:8px;" id="saveSweatBtn" type="button">Enregistrer mon profil</button>
+      </details>
     </div>
 
     <div class="card">
@@ -416,7 +456,7 @@
         <div class="stats">
           <div class="stat cho"><div class="k">CHO total</div><div class="v" id="totCho">0 g</div></div>
           <div class="stat na"><div class="k">Sodium total</div><div class="v" id="totNa">0 mg</div></div>
-          <div class="stat na"><div class="k">Sodium / h</div><div class="v" id="rateNa">0 mg</div></div>
+          <div class="stat na"><div class="k">Sodium / h</div><div class="v" id="rateNa">0 mg</div><div class="sub" id="rateNaPct"></div></div>
           <div class="stat caf"><div class="k">Caféine</div><div class="v" id="totCaf">0 mg</div></div>
         </div>
       </div>
@@ -499,13 +539,17 @@
   <!-- ===================== TAB GRAPHIQUE ===================== -->
   <div class="tab-panel" id="tab-graphique">
     <div class="card">
-      <h2>Progression CHO/h</h2>
+      <h2 id="chartTitle">Progression CHO/h</h2>
+      <div class="seg metric" id="metricSeg" style="margin-bottom:10px;max-width:280px;">
+        <button type="button" class="metric-btn active" data-metric="cho">CHO/h</button>
+        <button type="button" class="metric-btn" data-metric="na">Sodium/h</button>
+      </div>
       <div class="hint" id="chartStats" style="margin-bottom:10px;"></div>
       <div id="chartContainer"></div>
       <div class="actions" style="margin-top:14px;">
         <button class="btn ghost" id="exportChartBtn" style="display:none;">⬇ Exporter en PNG</button>
       </div>
-      <div class="hint" style="margin-top:10px;">Ligne pointillée = cible · ligne orange = progression des séances réalisées liées à une prévision · point plein = séance réalisée · point creux = prévision. Couleur du point : même code que la jauge de l'onglet Séance (vert = dans la cible, orange = écart modéré, rouge = hors cible).</div>
+      <div class="hint" style="margin-top:10px;">Ligne pointillée = cible · ligne pleine = progression des séances réalisées liées à une prévision · point plein = séance réalisée · point creux = prévision. Couleur du point : vert = dans la cible, orange = écart modéré, rouge = hors cible. CHO : vert entre 95 et 115 % de la cible. Sodium : vert entre 80 et 120 % de l'objectif (le besoin en sodium est moins précis).</div>
     </div>
   </div>
 
@@ -518,11 +562,23 @@
         <li><b>Choisis ton cycle</b> dans le sélecteur « Mes plans ». Un seul plan est actif à la fois ; les plans terminés restent disponibles dans la liste avec la mention « archivé ».</li>
         <li><b>Crée un plan</b> avec « Clôturer et créer un plan » lorsque tu termines une préparation. Le plan actuel est archivé et un nouveau plan actif est créé. Les séances précédentes sont conservées et ne sont pas transférées au nouveau cycle.</li>
         <li><b>Consulte un plan archivé</b> en le sélectionnant dans la liste. Ses séances planifiées, son historique, ses comparaisons et son graphique restent consultables. Le formulaire de séance passe en lecture seule pour éviter toute modification accidentelle. Sélectionne le plan actif pour reprendre la planification.</li>
-        <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h et produits envisagés. Enregistre — elle apparaît dans « Planifiées ».</li>
+        <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h, objectif sodium/h, conditions et produits envisagés. Enregistre — elle apparaît dans « Planifiées ».</li>
         <li><b>Le jour J</b>, ouvre la prévision via « Modifier » dans l'onglet Planifiées, ajuste les quantités réellement prises, passe le type sur « Réalisé » et enregistre. La prévision d'origine est conservée pour la comparaison.</li>
         <li><b>La bibliothèque de produits est commune</b> à tes cycles. Les caractéristiques nutritionnelles sont celles de la fiche produit actuelle ; les séances historiques ne conservent pas de copie indépendante de ces valeurs.</li>
         <li><b>Les données sont sauvegardées</b> automatiquement dans ton compte Supabase. Tu peux exporter un fichier JSON comme sauvegarde personnelle.</li>
       </ol>
+    </div>
+
+    <div class="card">
+      <h2>Objectif sodium</h2>
+      <p>Renseigne ton <b>profil de sudation</b> (onglet Séance, sous les paramètres) : taux de sudation en L/h, sodium de ta sueur en mg/L et part que tu veux compenser. L'objectif sodium/h est alors suggéré à chaque nouvelle séance, avec le calcul affiché :</p>
+      <p><b>taux de sudation × sodium de la sueur × part à compenser × conditions</b>, arrondi à 10 mg/h. Coefficients des conditions : frais ×0,8 · tempéré ×1 · chaud ×1,3.</p>
+      <ul class="vigil">
+        <li>L'objectif reste modifiable : la suggestion n'est qu'un point de départ. Sans profil, l'objectif reste vide et tu peux le saisir à la main.</li>
+        <li>Le sodium consommé est comparé à l'objectif dans les résultats, l'historique, la comparaison « Prévu → Réalisé », le résumé Strava et le graphique (bouton « Sodium/h »).</li>
+        <li>Zone verte entre 80 et 120 % de l'objectif : le besoin en sodium varie beaucoup d'une personne et d'un jour à l'autre, une précision plus fine serait trompeuse.</li>
+        <li>Pour estimer ton taux de sudation : pèse-toi avant et après une sortie d'environ 1 h sans boire ; 1 kg perdu correspond à peu près à 1 L de sueur.</li>
+      </ul>
     </div>
 
     <div class="card">
@@ -565,7 +621,7 @@
       <h2>Données &amp; export</h2>
       <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil.</p>
       <p>Ta bibliothèque de produits personnels peut aussi être exportée ou importée seule, avec les boutons « Exporter mes produits » et « Importer des produits » de l'onglet Séance. L'import ajoute uniquement les nouveaux produits : les produits déjà présents (même nom et même unité) et les produits de référence sont ignorés, et ta bibliothèque existante n'est pas modifiée.</p>
-      <p>Le bouton « Copier pour Strava » d'une séance réalisée copie un résumé de tes apports, terminé par un lien vers Suivi Ravito, à coller dans la description de ton activité.</p>
+      <p>Le bouton « Copier pour Strava » d'une séance réalisée copie un résumé de tes apports (avec le pourcentage de l'objectif sodium s'il est défini), terminé par un lien vers Suivi Ravito, à coller dans la description de ton activité.</p>
       <div class="actions">
         <button class="btn ghost" id="exportBtn">⬇ Exporter mes données (JSON)</button>
       </div>
@@ -603,7 +659,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.13.3';
+  const APP_VERSION='2.14';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -662,20 +718,22 @@
   let state={
     sessions:[], products:[], plans:[], activePlan:null, selectedPlanId:null, settings:{planName:'',raceName:'',raceDate:''}, quantities:{},
     type:'plan', editingId:null, editingSessionId:null, editingSessionOriginalType:null,
-    user:null, profile:null
+    user:null, profile:null,
+    conditions:'tempere', naTargetManual:false, chartMetric:'cho'
   };
 
   // ---------------- PROFILE / SETTINGS ----------------
+  const PROFILE_SELECT='id,display_name,plan_name,race_name,race_date,sweat_rate_l_per_hour,sweat_sodium_mg_per_l,sodium_replacement_pct,created_at';
   async function loadProfileFromSupabase(){
     const {data,error}=await supabaseClient.from('profiles')
-      .select('id,display_name,plan_name,race_name,race_date,created_at')
+      .select(PROFILE_SELECT)
       .eq('id',state.user.id).maybeSingle();
     if(error) throw error;
     if(!data){
       const displayName=state.user.user_metadata?.display_name || '';
       const {data:created,error:createError}=await supabaseClient.from('profiles')
         .insert({id:state.user.id,display_name:displayName})
-        .select('id,display_name,plan_name,race_name,race_date,created_at').single();
+        .select(PROFILE_SELECT).single();
       if(createError) throw createError;
       state.profile=created;
     }else state.profile=data;
@@ -694,8 +752,60 @@
       id:state.user.id,
       display_name:state.profile?.display_name || state.user.user_metadata?.display_name || '',
       plan_name:state.settings.planName||null, race_name:state.settings.raceName||null, race_date:state.settings.raceDate||null
-    },{onConflict:'id'}).select('id,display_name,plan_name,race_name,race_date,created_at').single();
+    },{onConflict:'id'}).select(PROFILE_SELECT).single();
     if(error) throw error; state.profile=data; renderPlanManager();
+  }
+
+  // ---------------- SODIUM (V2.14) ----------------
+  // Objectif suggéré = taux de sudation (L/h) × sodium de la sueur (mg/L) × part à compenser × coefficient
+  // des conditions, arrondi à 10 mg/h. Calcul volontairement simple et affiché tel quel à l'utilisateur.
+  const COND_COEF={frais:0.8,tempere:1,chaud:1.3};
+  const COND_LABEL={frais:'frais',tempere:'tempéré',chaud:'chaud'};
+  const COND_EMOJI={frais:'❄️',tempere:'🌤️',chaud:'☀️'};
+  function sweatProfile(){
+    const p=state.profile||{},rate=Number(p.sweat_rate_l_per_hour),na=Number(p.sweat_sodium_mg_per_l),pct=Number(p.sodium_replacement_pct);
+    return (rate>0&&na>0&&pct>0)?{rate,na,pct}:null;
+  }
+  function suggestedNaTarget(cond){
+    const sp=sweatProfile();if(!sp)return null;
+    const key=COND_COEF[cond]?cond:'tempere',coef=COND_COEF[key];
+    const value=Math.round(sp.rate*sp.na*(sp.pct/100)*coef/10)*10;
+    const formula=fmt(sp.rate,1)+' L/h × '+fmt(sp.na,0)+' mg/L × '+fmt(sp.pct,0)+' % × '+fmt(coef,1)+' ('+COND_LABEL[key]+(COND_COEF[cond]?'':', conditions non précisées')+') = '+fmt(value,0)+' mg/h';
+    return {value,formula};
+  }
+  // Zones sodium (plus larges que pour les CHO) : vert 80–120 %, orange 60–80 % ou 120–150 %, rouge au-delà.
+  function naZone(pct){if(pct==null)return null;if(pct>=80&&pct<=120)return 'good';if((pct>=60&&pct<80)||(pct>120&&pct<=150))return 'warn';return 'bad';}
+  function choZone(pct){if(pct==null)return null;if(pct>=95&&pct<=115)return 'good';if((pct>=80&&pct<95)||(pct>115&&pct<=140))return 'warn';return 'bad';}
+  function zoneCss(z){return z?'var(--'+z+')':'var(--text-dimmer)';}
+  function readNaTarget(){const v=parseFloat(document.getElementById('naTargetInput').value);return v>0?Math.round(v):null;}
+  function setConditions(cond){
+    state.conditions=COND_COEF[cond]?cond:null;
+    document.querySelectorAll('.cond-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-cond')===state.conditions));
+  }
+  function updateNaSuggestion(){
+    const el=document.getElementById('naSuggestion'),input=document.getElementById('naTargetInput'),sug=suggestedNaTarget(state.conditions);
+    if(!sug){el.innerHTML='Pas de profil de sudation : saisis l\'objectif sodium à la main, ou <button class="link" type="button" id="openSweatBtn">renseigne ton profil</button> pour obtenir une suggestion.';}
+    else{
+      if(!state.naTargetManual&&isSelectedPlanActive())input.value=sug.value;
+      const applied=readNaTarget()===sug.value||!isSelectedPlanActive();
+      el.innerHTML='Suggestion : '+esc(sug.formula)+(applied?'':' · <button class="link" type="button" id="useNaSuggestionBtn">utiliser</button>');
+    }
+  }
+  function renderSweatProfile(){
+    const p=state.profile||{};
+    document.getElementById('sweatRateInput').value=p.sweat_rate_l_per_hour??'';
+    document.getElementById('sweatNaInput').value=p.sweat_sodium_mg_per_l??'';
+    document.getElementById('sweatPctInput').value=p.sodium_replacement_pct??'';
+  }
+  async function persistSweatProfile(){
+    const read=id=>{const raw=document.getElementById(id).value.trim();return raw===''?null:Number(raw);};
+    const rate=read('sweatRateInput'),na=read('sweatNaInput'),pct=read('sweatPctInput');
+    if(rate!=null&&!(rate>0&&rate<=5))throw new Error('Le taux de sudation doit être compris entre 0 et 5 L/h.');
+    if(na!=null&&!(na>0&&na<=5000))throw new Error('Le sodium de la sueur doit être compris entre 0 et 5 000 mg/L.');
+    if(pct!=null&&!(pct>0&&pct<=100))throw new Error('La part à compenser doit être comprise entre 1 et 100 %.');
+    const {data,error}=await supabaseClient.from('profiles').update({sweat_rate_l_per_hour:rate,sweat_sodium_mg_per_l:na,sodium_replacement_pct:pct}).eq('id',state.user.id).select(PROFILE_SELECT).single();
+    if(error)throw error;
+    state.profile=data;
   }
 
   // ---------------- PLANS ----------------
@@ -753,10 +863,10 @@
   }
   function applySessionEditability(){
     const canEdit=isSelectedPlanActive();
-    ['sessWeek','sessDate','durH','durM','targetInput','sessNotes','solverProduct','solverBtn','resetBtn','cancelEditBtn'].forEach(id=>{
+    ['sessWeek','sessDate','durH','durM','targetInput','naTargetInput','sessNotes','solverProduct','solverBtn','resetBtn','cancelEditBtn'].forEach(id=>{
       const el=document.getElementById(id); if(el)el.disabled=!canEdit;
     });
-    document.querySelectorAll('.seg-btn').forEach(el=>el.disabled=!canEdit);
+    document.querySelectorAll('.seg-btn,.cond-btn').forEach(el=>el.disabled=!canEdit);
     document.querySelectorAll('.qty-input,[data-act="inc"],[data-act="dec"]').forEach(el=>el.disabled=!canEdit);
     document.getElementById('saveBtn').disabled=!canEdit;
   }
@@ -848,6 +958,7 @@
       await loadSessionsFromSupabase();
       renderBib(); renderNextBanner(); renderProducts(); renderSolverOptions(); renderPlanList(); renderHistList();
       document.getElementById('cpCat').innerHTML=catOptionsHTML('Gels');
+      renderSweatProfile();
       resetForm();
     }catch(err){
       console.error(err);
@@ -922,13 +1033,14 @@
     return {
       id:row.id, planId:row.plan_id||null, week:row.week||null, date:row.session_date, type:row.type,
       duration_min:row.duration_minutes, target_cho_h:row.target_cho_per_hour,
+      target_na_h:row.target_sodium_per_hour==null?null:Number(row.target_sodium_per_hour), conditions:row.conditions||null,
       total_cho:calc.cho, total_na:calc.na, total_caf:calc.caf,
       items:mappedItems, notes:row.notes||'', linkedPlanId:row.linked_plan_id||null,
       status:row.status||'planned'
     };
   }
 
-  const SESSION_SELECT='id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))';
+  const SESSION_SELECT='id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,conditions,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))';
   async function loadSessionsFromSupabase(){
     const {data,error}=await supabaseClient
       .from('sessions')
@@ -961,6 +1073,8 @@
       session_date:session.date,
       duration_minutes:session.duration_min,
       target_cho_per_hour:session.target_cho_h,
+      target_sodium_per_hour:session.target_na_h??null,
+      conditions:session.conditions||null,
       actual_cho_per_hour:metrics.actual_cho_per_hour,
       actual_sodium_per_hour:metrics.actual_sodium_per_hour,
       actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,
@@ -1124,9 +1238,10 @@
 
   // ---------------- SUMMARY / TIMING ----------------
   function updateSummary(){
+    updateNaSuggestion();
     let cho=0,na=0,caf=0; allProducts().forEach(p=>{const q=state.quantities[p.id]||0;cho+=q*p.cho;na+=q*p.na;caf+=q*p.caf;});
     const dur=durationMinutes(),hours=dur/60,choH=hours>0?cho/hours:0,naH=hours>0?na/hours:0,target=parseFloat(document.getElementById('targetInput').value);
-    document.getElementById('totCho').textContent=fmt(cho,0)+' g';document.getElementById('totNa').textContent=fmt(na,0)+' mg';document.getElementById('rateNa').textContent=hours>0?fmt(naH,0)+' mg/h':'—';document.getElementById('totCaf').textContent=fmt(caf,0)+' mg';document.getElementById('gaugeVal').textContent=fmt(choH,0);
+    document.getElementById('totCho').textContent=fmt(cho,0)+' g';document.getElementById('totNa').textContent=fmt(na,0)+' mg';document.getElementById('rateNa').textContent=hours>0?fmt(naH,0)+' mg/h':'—';{const naT=readNaTarget(),el=document.getElementById('rateNaPct');if(naT&&hours>0){const p=naH/naT*100;el.innerHTML='<b style="color:'+zoneCss(naZone(p))+'">'+fmt(p,0)+' %</b> de l\'objectif ('+naT+' mg/h)';}else el.textContent=naT?'':'Aucun objectif sodium';}document.getElementById('totCaf').textContent=fmt(caf,0)+' mg';document.getElementById('gaugeVal').textContent=fmt(choH,0);
     const gauge=document.getElementById('gauge'),label=document.getElementById('gaugeLabel');
     if(target&&target>0){const pctOfTarget=choH/target*100,ringPct=Math.max(2,Math.min(100,pctOfTarget));gauge.style.setProperty('--pct',ringPct);let color='var(--bad)';if(pctOfTarget>=95&&pctOfTarget<=115)color='var(--good)';else if((pctOfTarget>=80&&pctOfTarget<95)||(pctOfTarget>115&&pctOfTarget<=140))color='var(--warn)';gauge.style.setProperty('--ring',color);label.innerHTML=fmt(pctOfTarget,0)+'% de la cible ('+target+' g/h)';}else{gauge.style.setProperty('--pct',Math.min(100,choH/90*100));gauge.style.setProperty('--ring','var(--text-dimmer)');label.textContent='Aucune cible définie';}
     renderTimingPlan();
@@ -1171,7 +1286,7 @@
     if(!state.activePlan||state.selectedPlanId!==state.activePlan.id){alert('Ce plan est archivé et consultable uniquement.');return;}
     const products=allProducts(),items=[]; products.forEach(p=>{const q=state.quantities[p.id]||0;if(q>0)items.push({id:p.id,name:p.name,qty:q,unit:p.unit,cho:p.cho,na:p.na,caf:p.caf,cat:p.cat});});
     if(items.length===0){alert('Ajoute au moins un produit avant d\'enregistrer.');return;}
-    const dur=durationMinutes(),target=parseFloat(document.getElementById('targetInput').value)||null,dateStr=document.getElementById('sessDate').value,week=document.getElementById('sessWeek').value.trim(),notes=document.getElementById('sessNotes').value.trim(),isEdit=!!state.editingSessionId,isConverting=isEdit&&state.editingSessionOriginalType==='plan'&&state.type==='realise';
+    const dur=durationMinutes(),target=parseFloat(document.getElementById('targetInput').value)||null,naTarget=readNaTarget(),conditions=state.conditions,dateStr=document.getElementById('sessDate').value,week=document.getElementById('sessWeek').value.trim(),notes=document.getElementById('sessNotes').value.trim(),isEdit=!!state.editingSessionId,isConverting=isEdit&&state.editingSessionOriginalType==='plan'&&state.type==='realise';
     if(!dateStr){alert('Une date est requise pour enregistrer la séance.');return;}
     if(dur<=0){alert('La durée doit être supérieure à 0.');return;}
     const saveBtn=document.getElementById('saveBtn'),saveLabel=saveBtn.textContent;
@@ -1180,20 +1295,20 @@
       if(isConverting){
         const plan=state.sessions.find(s=>s.id===state.editingSessionId);
         if(!plan)throw new Error('Prévision d\'origine introuvable.');
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,week:week,type:'realise',linkedPlanId:plan.id,notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:'realise',linkedPlanId:plan.id,notes};
         const plannedItems=plan.items||[];
         const actualItems=items.map(it=>Object.assign({},it,{actualQty:it.qty,plannedQty:(plannedItems.find(x=>x.id===it.id)||{}).qty||0}));
         await createSessionDb(session,actualItems,actualItems);
       }else if(isEdit){
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,week:week,type:state.type,linkedPlanId:(state.sessions.find(s=>s.id===state.editingSessionId)||{}).linkedPlanId||null,notes};
-        const metrics=state.type==='realise'?metricsForItems(items,dur):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const sessionPayload={session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:(state.sessions.find(s=>s.id===state.editingSessionId)||{}).linkedPlanId||null,notes};
+        const metrics=state.type==='realise'?metricsForItems(items,dur):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const sessionPayload={session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,target_sodium_per_hour:session.target_na_h,conditions:session.conditions,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes};
         const existing=state.sessions.find(s=>s.id===state.editingSessionId),planItems=existing&&existing.type==='realise'&&existing.linkedPlanId?(state.sessions.find(s=>s.id===existing.linkedPlanId)||{}).items||[]:existing&&existing.items||[];
         const itemsForDb=items.map(it=>Object.assign({},it,{actualQty:state.type==='realise'?it.qty:null,plannedQty:state.type==='plan'?it.qty:((planItems.find(x=>x.id===it.id)||{}).qty||0)}));
         // Séance + produits en une seule transaction : en cas d'échec, rien n'est modifié.
         const {error}=await supabaseClient.rpc('update_session_with_products',{p_session_id:state.editingSessionId,p_session:sessionPayload,p_products:buildSessionProductRows(itemsForDb,planItems)});
         if(error)throw error;
       }else{
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,week:week,type:state.type,linkedPlanId:null,notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:null,notes};
         const itemsForDb=items.map(it=>Object.assign({},it,{plannedQty:it.qty,actualQty:state.type==='realise'?it.qty:null}));
         await createSessionDb(session,itemsForDb,itemsForDb);
       }
@@ -1206,7 +1321,7 @@
   function resetForm(showDate=true){
     state.quantities={};state.type='plan';state.editingSessionId=null;state.editingSessionOriginalType=null;
     document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-type')==='plan'));
-    document.getElementById('sessWeek').value='';document.getElementById('durH').value=2;document.getElementById('durM').value=20;document.getElementById('targetInput').value='';document.getElementById('sessNotes').value='';document.getElementById('solverResult').textContent='';
+    document.getElementById('sessWeek').value='';document.getElementById('durH').value=2;document.getElementById('durM').value=20;document.getElementById('targetInput').value='';document.getElementById('naTargetInput').value='';state.naTargetManual=false;setConditions('tempere');document.getElementById('sessNotes').value='';document.getElementById('solverResult').textContent='';
     if(showDate)document.getElementById('sessDate').value=new Date().toISOString().slice(0,10);
     document.getElementById('saveBtn').textContent='Enregistrer';document.getElementById('cancelEditBtn').style.display='none';document.getElementById('editingBanner').style.display='none';
     renderProducts();renderSolverOptions();updateSummary();
@@ -1219,23 +1334,32 @@
     if(!isSelectedPlanActive()){alert('Ce plan est archivé et consultable uniquement.');return;}
     const session=state.sessions.find(s=>s.id===id);if(!session)return;
     state.type=session.type||'plan';document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-type')===state.type));
-    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=Math.round(Number(session.duration_min)||0);document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';
+    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=Math.round(Number(session.duration_min)||0);document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';document.getElementById('naTargetInput').value=session.target_na_h!=null?session.target_na_h:'';state.naTargetManual=true;setConditions(session.conditions);
     state.quantities={};(session.items||[]).forEach(item=>{if(item.id)state.quantities[item.id]=item.qty;});
     document.getElementById('sessNotes').value=session.notes||'';state.editingSessionId=id;state.editingSessionOriginalType=session.type||'plan';document.getElementById('saveBtn').textContent='Mettre à jour la séance';document.getElementById('cancelEditBtn').style.display='block';const banner=document.getElementById('editingBanner');banner.style.display='block';banner.innerHTML='Modification de : <b style="color:var(--text)">'+(session.week?esc(session.week)+' — ':'')+(session.type==='plan'?'Prévision':'Réalisé')+'</b>';renderProducts();renderSolverOptions();updateSummary();switchTab('seance');
   }
 
   // ---------------- SESSION LISTS ----------------
   function comparisonHTML(planSession,realiseSession){
-    const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div></div>';
+    const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div>'+cmpExtraRows(planSession,realiseSession)+'</div>';
+  }
+  // Lignes sodium/h et caféine : écart affiché sans couleur, car plus n'est pas forcément mieux.
+  function cmpExtraRows(planSession,realiseSession){
+    const perH=s=>{const h=(s.duration_min||0)/60;return h>0?s.total_na/h:0;};
+    const diffTxt=(d,unit,dec)=>Math.round(d)===0?'':' <span style="color:var(--text-dim)">('+(d>0?'+':'−')+fmt(Math.abs(d),dec)+unit+')</span>';
+    const pNa=perH(planSession),rNa=perH(realiseSession);
+    let html='<div class="cmp-row cmp-total"><span class="cmp-name">Sodium/h</span><span class="cmp-vals">'+fmt(pNa,0)+' → '+fmt(rNa,0)+' mg/h'+diffTxt(rNa-pNa,' mg',0)+'</span></div>';
+    if(planSession.total_caf>0||realiseSession.total_caf>0)html+='<div class="cmp-row cmp-total"><span class="cmp-name">Caféine</span><span class="cmp-vals">'+fmt(planSession.total_caf,0)+' → '+fmt(realiseSession.total_caf,0)+' mg'+diffTxt(realiseSession.total_caf-planSession.total_caf,' mg',0)+'</span></div>';
+    return html;
   }
   function sessionRowHTML(s){
     const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).join(' · '),durTxt=fmtHM(s.duration_min),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     const canEdit=!!state.activePlan&&state.selectedPlanId===state.activePlan.id;
-    return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+'<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+'</div>'+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button></div>':'')+'</div>';
+    return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+(s.conditions&&COND_LABEL[s.conditions]?'<span class="cond-chip">'+COND_EMOJI[s.conditions]+' '+COND_LABEL[s.conditions]+'</span>':'')+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+'<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+(s.target_na_h?'<span>Obj. Na <b style="color:'+zoneCss(naZone(naH/s.target_na_h*100))+'">'+fmt(naH/s.target_na_h*100,0)+'%</b></span>':'')+'</div>'+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button></div>':'')+'</div>';
   }
   function categoryEmoji(cat){if(cat==='Hydratation')return '💧';if(cat==='Électrolytes')return '🧂';if(cat==='Gels')return '🍯';if(cat==='Gommes')return '🍬';if(cat==='Barres')return '🍫';if(cat==='Compotes')return '🍎';return '🔹';}
   function itemEmoji(it){return categoryEmoji(it.cat);}
-  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durTxt=fmtClock(s.duration_min),lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h)');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));lines.push('');lines.push('📊 Planifié avec Suivi Ravito : '+APP_URL);return lines.join('\n');}
+  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durTxt=fmtClock(s.duration_min),lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h'+(s.target_na_h?' · '+fmt(naH/s.target_na_h*100,0)+'% de l\'objectif':'')+')');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));lines.push('');lines.push('📊 Planifié avec Suivi Ravito : '+APP_URL);return lines.join('\n');}
   async function copyToClipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true;}catch(e){}}try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.left='-9999px';document.body.appendChild(ta);ta.focus();ta.select();const ok=document.execCommand('copy');document.body.removeChild(ta);return ok;}catch(e){return false;}}
   async function deleteSessionFromList(id){
     if(!isSelectedPlanActive()){alert('Un plan archivé est consultable uniquement.');return;}
@@ -1274,6 +1398,8 @@
   // ---------------- CHART ----------------
   const CHART_COLORS={bg:'#1b1f27',border:'#2e3444',textDim:'#9099ac',text:'#f3f2ed',cho:'#ff8a3d',na:'#3fc7c1',good:'#4ade80',warn:'#fbbf24',bad:'#f87171'};
   function execColor(pct){if(pct==null)return CHART_COLORS.textDim;if(pct>=95&&pct<=115)return CHART_COLORS.good;if((pct>=80&&pct<95)||(pct>115&&pct<=140))return CHART_COLORS.warn;return CHART_COLORS.bad;}
+  function chartZoneColor(z){return z?CHART_COLORS[z]:CHART_COLORS.textDim;}
+  function niceMaxNa(v){if(v<=0)return 800;return Math.ceil(v*1.15/200)*200;}
   function niceMax(v){if(v<=0)return 40;const raw=v*1.15,step=raw<=50?10:(raw<=100?20:25);return Math.ceil(raw/step)*step;}
   function buildChartData(){
     const plans=state.sessions.filter(s=>s.type==='plan'&&s.date);
@@ -1281,12 +1407,14 @@
     const linkedRealises=state.sessions.filter(s=>s.type==='realise'&&s.date&&s.linkedPlanId&&planIds.has(s.linkedPlanId));
     const data=state.sessions.filter(s=>s.date).map(s=>{
       const hours=(s.duration_min||0)/60;
-      const choH=hours>0?s.total_cho/hours:0;
-      const pct=s.target_cho_h?choH/s.target_cho_h*100:null;
+      const isNa=state.chartMetric==='na';
+      const choH=hours>0?(isNa?s.total_na:s.total_cho)/hours:0; // valeur de la métrique affichée
+      const target=isNa?(s.target_na_h||null):(s.target_cho_h||null);
+      const pct=target?choH/target*100:null;
       const ts=new Date(s.date+'T00:00:00').getTime();
       const dateFr=new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
       const isLinkedRealise=s.type==='realise'&&s.linkedPlanId&&planIds.has(s.linkedPlanId);
-      return {s,choH,target:s.target_cho_h||null,pct,label:s.week||'',dateFr,ts,isLinkedRealise};
+      return {s,choH,target,pct,label:s.week||'',dateFr,ts,isLinkedRealise};
     }).sort((a,b)=>a.ts-b.ts || (a.s.type==='plan'? -1 : 1));
     return {data,plannedCount:plans.length,linkedRealisedCount:linkedRealises.length};
   }
@@ -1298,9 +1426,10 @@
     if(data.length===0){container.innerHTML='<div class="empty">Aucune séance datée pour l\'instant — ajoute une date à tes séances pour voir apparaître le graphique.</div>';statsEl.innerHTML='';exportBtn.style.display='none';return;}
     exportBtn.style.display='inline-block';
     const W=640,H=340,ML=44,MR=16,MT=36,MB=42,PW=W-ML-MR,PH=H-MT-MB;
-    const allVals=[10];
+    const isNa=state.chartMetric==='na',unit=isNa?'mg/h':'g/h',lineCol=isNa?CHART_COLORS.na:CHART_COLORS.cho,targetCol=isNa?CHART_COLORS.cho:CHART_COLORS.na;
+    const allVals=[isNa?100:10];
     data.forEach(d=>{allVals.push(d.choH);if(d.target)allVals.push(d.target);});
-    const maxV=niceMax(Math.max.apply(null,allVals));
+    const maxV=(isNa?niceMaxNa:niceMax)(Math.max.apply(null,allVals));
     const minTs=data[0].ts,maxTs=data[data.length-1].ts,span=maxTs-minTs;
     const xAt=ts=>span>0?ML+PW*(ts-minTs)/span:ML+PW/2;
     const yAt=v=>MT+PH-v/maxV*PH;
@@ -1329,8 +1458,8 @@
       return a.ts-b.ts;
     });
     orderedPoints.forEach(d=>{
-      const x=xAt(d.ts),y=yAt(d.choH),col=execColor(d.pct),isPlan=d.s.type==='plan';
-      const tip=(d.label?esc(d.label)+' — ':'')+esc(d.dateFr)+' : '+fmt(d.choH,1)+'g/h'+(d.target?' ('+fmt(d.pct,0)+'% de la cible '+d.target+'g/h)':'');
+      const x=xAt(d.ts),y=yAt(d.choH),col=isNa?chartZoneColor(naZone(d.pct)):execColor(d.pct),isPlan=d.s.type==='plan';
+      const tip=(d.label?esc(d.label)+' — ':'')+esc(d.dateFr)+' : '+fmt(d.choH,isNa?0:1)+unit+(d.target?' ('+fmt(d.pct,0)+'% '+(isNa?'de l\'objectif ':'de la cible ')+d.target+unit+')':'');
       pointsSvg+='<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+(isPlan?CHART_COLORS.bg:col)+'" stroke="'+col+'" stroke-width="2.2"><title>'+tip+'</title></circle>';
     });
     let xLabelsSvg='',y=MT+PH+16;
@@ -1341,24 +1470,43 @@
       }
     }else xLabelsSvg+='<text x="'+xAt(minTs)+'" y="'+y+'" text-anchor="middle" font-size="10.5" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">'+data[0].dateFr+'</text>';
     const ly=18;
-    const legendSvg='<line x1="16" y1="'+ly+'" x2="40" y2="'+ly+'" stroke="'+CHART_COLORS.na+'" stroke-width="2.2" stroke-dasharray="5,4"/><text x="46" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Cible</text><circle cx="106" cy="'+ly+'" r="5" fill="'+CHART_COLORS.cho+'" stroke="'+CHART_COLORS.cho+'" stroke-width="2"/><text x="116" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Réalisé</text><circle cx="184" cy="'+ly+'" r="5" fill="'+CHART_COLORS.bg+'" stroke="'+CHART_COLORS.cho+'" stroke-width="2.2"/><text x="194" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Prévision</text>';
-    const svg='<svg id="progressChartSvg" viewBox="0 0 '+W+' '+H+'" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="display:block;"><rect x="0" y="0" width="'+W+'" height="'+H+'" fill="'+CHART_COLORS.bg+'" rx="10"/>'+legendSvg+gridSvg+(targetPath?'<path d="'+targetPath+'" fill="none" stroke="'+CHART_COLORS.na+'" stroke-width="2" stroke-dasharray="5,4" stroke-linecap="round"/>':'')+(choPath?'<path d="'+choPath+'" fill="none" stroke="'+CHART_COLORS.cho+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>':'')+pointsSvg+xLabelsSvg+'<line x1="'+ML+'" y1="'+(MT+PH)+'" x2="'+(W-MR)+'" y2="'+(MT+PH)+'" stroke="'+CHART_COLORS.border+'" stroke-width="1.2"/></svg>';
+    const legendSvg='<line x1="16" y1="'+ly+'" x2="40" y2="'+ly+'" stroke="'+targetCol+'" stroke-width="2.2" stroke-dasharray="5,4"/><text x="46" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Cible</text><circle cx="106" cy="'+ly+'" r="5" fill="'+lineCol+'" stroke="'+lineCol+'" stroke-width="2"/><text x="116" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Réalisé</text><circle cx="184" cy="'+ly+'" r="5" fill="'+CHART_COLORS.bg+'" stroke="'+lineCol+'" stroke-width="2.2"/><text x="194" y="'+(ly+4)+'" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">Prévision</text><text x="'+(W-MR)+'" y="'+(ly+4)+'" text-anchor="end" font-size="11" font-family="Arial, sans-serif" fill="'+CHART_COLORS.textDim+'">'+(isNa?'Sodium (mg/h)':'Glucides (g/h)')+'</text>';
+    const svg='<svg id="progressChartSvg" viewBox="0 0 '+W+' '+H+'" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" style="display:block;"><rect x="0" y="0" width="'+W+'" height="'+H+'" fill="'+CHART_COLORS.bg+'" rx="10"/>'+legendSvg+gridSvg+(targetPath?'<path d="'+targetPath+'" fill="none" stroke="'+targetCol+'" stroke-width="2" stroke-dasharray="5,4" stroke-linecap="round"/>':'')+(choPath?'<path d="'+choPath+'" fill="none" stroke="'+lineCol+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>':'')+pointsSvg+xLabelsSvg+'<line x1="'+ML+'" y1="'+(MT+PH)+'" x2="'+(W-MR)+'" y2="'+(MT+PH)+'" stroke="'+CHART_COLORS.border+'" stroke-width="1.2"/></svg>';
     container.innerHTML=svg;
 
     const linkedRealisedWithTarget=realisedData.filter(d=>d.pct!=null);
     const avgPct=linkedRealisedWithTarget.length?linkedRealisedWithTarget.reduce((sum,d)=>sum+d.pct,0)/linkedRealisedWithTarget.length:null;
     const plannedLabel=chart.plannedCount===1?'1 séance planifiée':chart.plannedCount+' séances planifiées';
     const realisedLabel=chart.linkedRealisedCount===1?'1 réalisée':chart.linkedRealisedCount+' réalisées';
-    statsEl.innerHTML=plannedLabel+' · suivi sur <b style="color:var(--text)">'+realisedLabel+'</b>'+(avgPct!=null?' · exécution moyenne <b style="color:var(--text)">'+fmt(avgPct,0)+'%</b>':'')+(undated>0?' · '+undated+' séance(s) sans date non affichée(s)':'');
+    statsEl.innerHTML=plannedLabel+' · suivi sur <b style="color:var(--text)">'+realisedLabel+'</b>'+(avgPct!=null?' · exécution moyenne <b style="color:var(--text)">'+fmt(avgPct,0)+'%</b>'+(isNa?' de l\'objectif sodium':''):(isNa?' · aucun objectif sodium sur les séances réalisées liées':''))+(undated>0?' · '+undated+' séance(s) sans date non affichée(s)':'');
   }
   function exportSvgAsPng(svgEl,filename){const serializer=new XMLSerializer(),svgStr=serializer.serializeToString(svgEl),svgBlob=new Blob([svgStr],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(svgBlob),img=new Image();img.onload=function(){const scale=2,vb=svgEl.viewBox.baseVal,w=(vb&&vb.width)?vb.width:640,h=(vb&&vb.height)?vb.height:340,canvas=document.createElement('canvas');canvas.width=w*scale;canvas.height=h*scale;const ctx=canvas.getContext('2d');ctx.fillStyle=CHART_COLORS.bg;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);URL.revokeObjectURL(url);canvas.toBlob(function(blob){if(!blob){alert('Export impossible.');return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);},'image/png');};img.onerror=function(){alert('Export impossible : le navigateur a bloqué la conversion du graphique en image.');};img.src=url;}
-  document.getElementById('exportChartBtn').addEventListener('click',()=>{const svgEl=document.getElementById('progressChartSvg');if(!svgEl)return;exportSvgAsPng(svgEl,'suivi-ravito-graphique-'+new Date().toISOString().slice(0,10)+'.png');});
+  document.getElementById('exportChartBtn').addEventListener('click',()=>{const svgEl=document.getElementById('progressChartSvg');if(!svgEl)return;exportSvgAsPng(svgEl,'suivi-ravito-graphique-'+(state.chartMetric==='na'?'sodium-':'cho-')+new Date().toISOString().slice(0,10)+'.png');});
 
   // ---------------- TABS / FIELDS ----------------
   function switchTab(name){const btn=document.querySelector('.tab-btn[data-tab="'+name+'"]');if(btn)btn.click();}
   document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));btn.classList.add('active');const tab=btn.getAttribute('data-tab');document.getElementById('tab-'+tab).classList.add('active');if(tab==='graphique')renderChart();}));
   document.querySelectorAll('.seg-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.seg-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');state.type=btn.getAttribute('data-type');}));
   ['durH','durM','targetInput'].forEach(id=>document.getElementById(id).addEventListener('input',updateSummary));
+  // Dès que l'utilisateur saisit l'objectif sodium, la suggestion ne l'écrase plus.
+  document.getElementById('naTargetInput').addEventListener('input',()=>{state.naTargetManual=true;updateSummary();});
+  document.querySelectorAll('.cond-btn').forEach(btn=>btn.addEventListener('click',()=>{setConditions(btn.getAttribute('data-cond'));updateSummary();}));
+  document.getElementById('naSuggestion').addEventListener('click',e=>{
+    if(e.target.id==='useNaSuggestionBtn'){if(!isSelectedPlanActive())return;const sug=suggestedNaTarget(state.conditions);if(sug){document.getElementById('naTargetInput').value=sug.value;state.naTargetManual=false;updateSummary();}}
+    else if(e.target.id==='openSweatBtn'){const d=document.getElementById('sweatProfile');d.open=true;d.scrollIntoView({behavior:'smooth',block:'center'});}
+  });
+  document.getElementById('saveSweatBtn').addEventListener('click',async e=>{
+    const btn=e.currentTarget;if(btn.disabled)return;btn.disabled=true;
+    try{await persistSweatProfile();renderSweatProfile();updateSummary();alert(sweatProfile()?'Profil de sudation enregistré.':'Profil enregistré. Renseigne les trois valeurs pour obtenir une suggestion d\'objectif sodium.');}
+    catch(err){console.error(err);alert('Impossible d\'enregistrer le profil : '+err.message);}
+    finally{btn.disabled=false;}
+  });
+  document.querySelectorAll('.metric-btn').forEach(btn=>btn.addEventListener('click',()=>{
+    state.chartMetric=btn.getAttribute('data-metric');
+    document.querySelectorAll('.metric-btn').forEach(b=>b.classList.toggle('active',b===btn));
+    document.getElementById('chartTitle').textContent=state.chartMetric==='na'?'Progression sodium/h':'Progression CHO/h';
+    renderChart();
+  }));
 
   // ---------------- JSON EXPORT / IMPORT ----------------
   // Export complet : tous les plans (actif et archivés) avec leurs séances, pas seulement le plan consulté.
@@ -1465,5 +1613,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.13.3 -->
+<!-- Suivi Ravito v2.14 -->
 </html>

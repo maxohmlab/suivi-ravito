@@ -12,10 +12,15 @@ Application : https://maxohmlab.github.io/suivi-ravito/
 - Calcul des quantités et du rythme de prise à partir des produits sélectionnés.
 - Bibliothèque de produits personnalisable.
 
+### Objectif sodium — V2.14
+- **Profil de sudation**, commun à tous les plans : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%).
+- **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main.
+- Pourcentage de l'objectif dans les résultats, les listes de séances, la comparaison prévu → réalisé, le résumé Strava et le graphique. Zone verte entre 80 et 120 %.
+
 ### Séances planifiées et réalisées
 - Création de séances planifiées et enregistrement des apports réellement consommés.
 - Association d'une séance réalisée à sa séance planifiée.
-- Comparaison planifié/réalisé pour analyser l'exécution.
+- Comparaison planifié/réalisé pour analyser l'exécution : quantités par produit, total CHO, sodium/h et caféine.
 - Calcul des indicateurs réels à partir des quantités consommées et des caractéristiques actuelles des produits.
 
 ### Gestion de plusieurs plans — V2.13
@@ -34,6 +39,7 @@ Les plans archivés sont destinés à la consultation : les séances ne doivent 
 - Visualisation des séances planifiées et réalisées.
 - Identification visuelle des séances planifiées et réalisées.
 - Suivi de l'exécution au fil du temps et comparaison avec la cible.
+- Sélecteur CHO/h ou Sodium/h, avec export PNG.
 
 ### Partage et données
 - Génération d'un résumé copiable pour Strava, terminé par un lien vers l'application.
@@ -60,3 +66,5 @@ Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a b
 | Migration | Requise à partir de | Rôle |
 |---|---|---|
 | [`001_update_session_with_products.sql`](sql/001_update_session_with_products.sql) | V2.13.2 | Modification d'une séance et de ses produits en une seule transaction. |
+| [`002_create_next_plan.sql`](sql/002_create_next_plan.sql) | V2.13.3 | Archivage du plan actif et création du suivant en une seule transaction. |
+| [`003_sodium.sql`](sql/003_sodium.sql) | V2.14 | Profil de sudation (`profiles`), conditions de séance (`sessions`) ; `update_session_with_products` enregistre aussi l'objectif sodium et les conditions. |

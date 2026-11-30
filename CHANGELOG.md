@@ -2,6 +2,26 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.14] — 2026-11-30
+
+### Objectif sodium personnalisé
+- **Profil de sudation** (onglet Séance, « Mon profil de sudation ») : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%). Il est enregistré dans le profil et commun à tous les plans.
+- **Objectif sodium/h par séance**, à côté de la cible CHO. Il est suggéré à partir du profil, avec le calcul affiché : taux × sodium de la sueur × part à compenser × conditions, arrondi à 10 mg/h. L'objectif reste modifiable, et une saisie manuelle n'est plus écrasée. Sans profil, il reste vide.
+- **Conditions de la séance** (frais ×0,8 · tempéré ×1 · chaud ×1,3), enregistrées avec la séance et affichées dans les listes.
+- **Comparaison à l'objectif :** pourcentage de l'objectif sodium dans les résultats, les listes de séances et le résumé « Copier pour Strava ». Zones : vert entre 80 et 120 %, orange entre 60 et 80 % ou entre 120 et 150 %, rouge au-delà.
+
+### Analyse prévu → réalisé
+- La comparaison affiche aussi le sodium/h et, si la séance en contient, la caféine.
+
+### Graphique
+- Sélecteur **CHO/h | Sodium/h** : progression du sodium/h avec sa ligne d'objectif, ses couleurs d'exécution et son export PNG.
+
+### Base de données
+- Migration `sql/003_sodium.sql` : colonnes facultatives `profiles.sweat_rate_l_per_hour`, `profiles.sweat_sodium_mg_per_l`, `profiles.sodium_replacement_pct` et `sessions.conditions`. La fonction `update_session_with_products` enregistre désormais aussi `target_sodium_per_hour` et `conditions` (sans cela, modifier une séance effacerait son objectif sodium). Aucune donnée existante n'est modifiée. **À exécuter avant de déployer cette version.**
+
+### Aide et documentation
+- Onglet « Aide » : nouvelle carte « Objectif sodium », étapes et carte « Données & export » mises à jour.
+
 ## [V2.13.3] — 2026-11-29
 
 ### Fiabilité

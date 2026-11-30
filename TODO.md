@@ -4,11 +4,11 @@ Les éléments ci-dessous sont des pistes pour V3 et les versions suivantes. Leu
 
 ## V3 — Fonctionnalités envisagées
 
-### Objectif sodium personnalisé
-- [ ] Ajouter un objectif de sodium/h personnalisé.
-- [ ] Permettre de définir cet objectif à partir du profil de sudation.
-- [ ] Prendre en compte la température prévue et les conditions de course.
-- [ ] Comparer le sodium réellement consommé à l'objectif.
+### Objectif sodium personnalisé — V2.14
+- [x] Ajouter un objectif de sodium/h personnalisé.
+- [x] Permettre de définir cet objectif à partir du profil de sudation.
+- [x] Prendre en compte les conditions de course (frais / tempéré / chaud, saisies à la main). La température prévue automatique dépend de la piste « Météo ».
+- [x] Comparer le sodium réellement consommé à l'objectif (résultats, listes, Strava, graphique Sodium/h).
 
 ### Bibliothèque de produits publics
 - [ ] Permettre aux utilisateurs de partager certains produits.
@@ -17,7 +17,7 @@ Les éléments ci-dessous sont des pistes pour V3 et les versions suivantes. Leu
 - [ ] Prévoir validation/modération et gestion des doublons.
 
 ### Analyse planifié vs réalisé
-- [ ] Étendre l'analyse aux glucides, sodium et caféine.
+- [x] Étendre l'analyse aux glucides, sodium et caféine (V2.14 : sodium/h et caféine dans la comparaison prévu → réalisé).
 - [ ] Afficher les écarts entre objectif et consommation réelle.
 - [ ] Conserver la logique : **Planifier → Exécuter → Comparer → Ajuster**.
 
@@ -27,7 +27,7 @@ Les éléments ci-dessous sont des pistes pour V3 et les versions suivantes. Leu
 - [ ] Garder une interface simple et utile.
 
 ### Météo et conditions
-- [ ] Évaluer l'intérêt d'une intégration météo, notamment pour contextualiser l'objectif sodium.
+- [ ] Évaluer l'intérêt d'une intégration météo pour pré-remplir les conditions de la séance (frais / tempéré / chaud) utilisées par l'objectif sodium depuis la V2.14.
 - [ ] Privilégier des recommandations compréhensibles et éviter les calculs opaques.
 
 ### Apports complémentaires aux ravitaillements
