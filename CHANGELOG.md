@@ -2,6 +2,22 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.16] — 2026-12-01
+
+### Apports complémentaires (ravitos)
+- Bloc **« Apports complémentaires (ravitos) »** sous les produits de la séance : glucides (g), sodium (mg) et caféine (mg) pris en dehors des produits (ravitos, buffet, boisson…), en total sur la séance. Facultatifs : vides = aucun apport. Le bloc s'ouvre tout seul quand la séance en contient.
+- Ils s'ajoutent aux totaux des produits : résultats, CHO/h et sodium/h, pourcentages des objectifs, listes de séances, comparaison prévu → réalisé, indicateurs de régularité, graphique, export JSON.
+- Affichés à part (« + ravitos : … ») dans les listes, la comparaison prévu → réalisé, « Copier pour Strava » (🥤) et « Copier pour l'IA ».
+- Une séance peut être enregistrée avec seulement des apports complémentaires, sans produit.
+- Calculateur rapide : les glucides des apports complémentaires sont déduits de la quantité à prendre.
+
+### Aide — cible CHO/h selon la durée
+- Sous « Cible CHO (g/h) », un repère indicatif suit la durée saisie, sans pré-remplir la cible : moins d'1 h, apport généralement non nécessaire ; 1 h à 2 h 30, 30 à 60 g/h ; plus de 2 h 30, jusqu'à 90 g/h (mélange glucose + fructose au-delà d'environ 60 g/h, progressivité).
+- Onglet Aide : nouvelle carte « Cible CHO/h selon la durée ».
+
+### Base de données
+- Migration [`sql/004_extras.sql`](sql/004_extras.sql), à exécuter **avant** de déployer cette version : colonnes `sessions.extra_cho_g`, `extra_sodium_mg`, `extra_caffeine_mg` (facultatives, ≥ 0) ; `update_session_with_products` les enregistre aussi.
+
 ## [V2.15] — 2026-12-01
 
 ### Copier pour l'IA

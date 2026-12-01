@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.15 — « Copier pour l'IA », indicateurs de régularité, caféine en seconde moitié du plan de prise, aide sodium. Base : V2.14. Nécessite sql/003_sodium.sql (aucune nouvelle migration). -->
+  <!-- Suivi Ravito V2.16 — apports complémentaires (ravitos), aide cible CHO/h selon la durée. Base : V2.15. Nécessite sql/004_extras.sql. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.15 MaxOhmLab</title>
+<title>Suivi Ravito — v2.16 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -416,6 +416,7 @@
           <input type="number" id="naTargetInput" min="0" step="10" placeholder="—">
         </div>
       </div>
+      <div class="hint" id="choHint"></div>
       <div class="field-row">
         <div class="field">
           <label>Conditions</label>
@@ -480,6 +481,25 @@
     <div class="card">
       <h2>Produits de la séance <span class="n">04</span></h2>
       <div id="productList"></div>
+
+      <details class="custom-add" id="extrasBox">
+        <summary>Apports complémentaires (ravitos)</summary>
+        <div class="hint">Ce que tu as pris en dehors de tes produits : ravitos, buffet, boisson, aliments… Totaux sur la séance, estimés si besoin. Laisse vide s'il n'y en a pas. Ils s'ajoutent aux totaux et aux objectifs de la séance.</div>
+        <div class="sweat-grid">
+          <div class="field">
+            <label>CHO (g)</label>
+            <input type="number" id="extraChoInput" min="0" step="1" placeholder="—">
+          </div>
+          <div class="field">
+            <label>Sodium (mg)</label>
+            <input type="number" id="extraNaInput" min="0" step="10" placeholder="—">
+          </div>
+          <div class="field">
+            <label>Caféine (mg)</label>
+            <input type="number" id="extraCafInput" min="0" step="5" placeholder="—">
+          </div>
+        </div>
+      </details>
 
       <details class="custom-add">
         <summary>+ Ajouter un produit personnalisé</summary>
@@ -567,11 +587,23 @@
         <li><b>Crée un plan</b> avec « Clôturer et créer un plan » lorsque tu termines une préparation. Le plan actuel est archivé et un nouveau plan actif est créé. Les séances précédentes sont conservées et ne sont pas transférées au nouveau cycle.</li>
         <li><b>Consulte un plan archivé</b> en le sélectionnant dans la liste. Ses séances planifiées, son historique, ses comparaisons et son graphique restent consultables. Le formulaire de séance passe en lecture seule pour éviter toute modification accidentelle. Sélectionne le plan actif pour reprendre la planification.</li>
         <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h, objectif sodium/h, conditions et produits envisagés. Enregistre — elle apparaît dans « Planifiées ».</li>
+        <li><b>Apports complémentaires</b> (bloc « Apports complémentaires (ravitos) » sous les produits) : saisis en total sur la séance les glucides, le sodium et la caféine pris en dehors de tes produits (ravitos, buffet, boisson…). Ils s'ajoutent aux totaux, aux valeurs par heure et aux pourcentages des objectifs. Laisse vide s'il n'y en a pas.</li>
         <li><b>Le jour J</b>, ouvre la prévision via « Modifier » dans l'onglet Planifiées, ajuste les quantités réellement prises, passe le type sur « Réalisé » et enregistre. La prévision d'origine est conservée pour la comparaison.</li>
         <li><b>Suis ta régularité</b> dans l'onglet Graphique : <i>Réalisation</i> = prévisions passées converties en séance réalisée ; <i>Dans la cible</i> = séances réalisées liées dans la zone verte ; <i>Exécution moyenne</i> = pourcentage moyen de la cible. Les deux derniers suivent le sélecteur CHO/h | Sodium/h.</li>
         <li><b>La bibliothèque de produits est commune</b> à tes cycles. Les caractéristiques nutritionnelles sont celles de la fiche produit actuelle ; les séances historiques ne conservent pas de copie indépendante de ces valeurs.</li>
         <li><b>Les données sont sauvegardées</b> automatiquement dans ton compte Supabase. Tu peux exporter un fichier JSON comme sauvegarde personnelle.</li>
       </ol>
+    </div>
+
+    <div class="card">
+      <h2>Cible CHO/h selon la durée</h2>
+      <p>Sous la cible CHO, un repère s'affiche selon la durée saisie. Il ne pré-remplit pas la cible.</p>
+      <ul class="vigil">
+        <li><b>Moins d'1 h :</b> un apport en glucides n'est généralement pas nécessaire. Si la séance est très intense, une petite quantité peut aider.</li>
+        <li><b>1 h à 2 h 30 :</b> 30 à 60 g de glucides par heure, plutôt vers le bas à intensité modérée. Une seule source de glucides suffit à ce niveau, et des prises régulières sont souvent plus faciles à digérer.</li>
+        <li><b>Plus de 2 h 30 :</b> jusqu'à 90 g de glucides par heure. Pour dépasser environ 60 g/h, on utilise généralement un mélange glucose + fructose, en augmentant progressivement sur les sorties longues pour habituer le système digestif (voir l'exemple de progression ci-dessous).</li>
+      </ul>
+      <p class="hint" style="margin-top:10px;">Repères indicatifs, à adapter selon l'intensité, le terrain et ta tolérance.</p>
     </div>
 
     <div class="card">
@@ -667,7 +699,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.15';
+  const APP_VERSION='2.16';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -677,6 +709,22 @@
   function fmtClock(min){
     const total=Math.max(0,Math.round(Number(min)||0));
     return total>=60?fmtHM(total):total+' min';
+  }
+  // V2.16 — apports complémentaires (ravitos) : trois totaux facultatifs par séance (g, mg, mg),
+  // ajoutés aux totaux des produits. null = non renseigné.
+  function numOrNull(v){if(v===''||v==null)return null;const n=Number(v);return isFinite(n)&&n>=0?n:null;}
+  function readExtras(){return {cho:numOrNull(document.getElementById('extraChoInput').value),na:numOrNull(document.getElementById('extraNaInput').value),caf:numOrNull(document.getElementById('extraCafInput').value)};}
+  function setExtras(e){e=e||{};document.getElementById('extraChoInput').value=e.cho!=null?e.cho:'';document.getElementById('extraNaInput').value=e.na!=null?e.na:'';document.getElementById('extraCafInput').value=e.caf!=null?e.caf:'';document.getElementById('extrasBox').open=hasExtras(e);}
+  function hasExtras(e){return !!e&&((e.cho||0)>0||(e.na||0)>0||(e.caf||0)>0);}
+  // Texte court : « 30 g CHO · 200 mg sodium · 50 mg caféine » (valeurs non nulles seulement).
+  function extrasText(e){if(!hasExtras(e))return '';const t=[];if(e.cho>0)t.push(fmt(e.cho,0)+' g CHO');if(e.na>0)t.push(fmt(e.na,0)+' mg sodium');if(e.caf>0)t.push(fmt(e.caf,0)+' mg caféine');return t.join(' · ');}
+  // V2.16 — aide cible CHO/h : repère indicatif selon la durée, sans pré-remplir la cible.
+  function choHintText(dur){
+    const d=fmtClock(dur),tail=' Repères indicatifs, à adapter selon l\'intensité et ta tolérance.';
+    if(!(dur>0))return 'Repères courants selon la durée : moins d\'1 h, apport généralement non nécessaire · 1 h à 2 h 30, 30 à 60 g/h · plus de 2 h 30, jusqu\'à 90 g/h.'+tail;
+    if(dur<60)return 'Pour '+d+', un apport en glucides n\'est généralement pas nécessaire. Si la séance est très intense, une petite quantité peut aider.'+tail;
+    if(dur<=150)return 'Repère courant pour '+d+' : 30 à 60 g de glucides par heure, plutôt vers le bas à intensité modérée. Une seule source de glucides suffit à ce niveau, et des prises régulières sont souvent plus faciles à digérer.'+tail;
+    return 'Repère courant pour '+d+' : jusqu\'à 90 g de glucides par heure. Pour dépasser environ 60 g/h, on utilise généralement un mélange glucose + fructose, en augmentant progressivement sur les sorties longues pour habituer le système digestif. Repères indicatifs, à adapter selon l\'intensité, le terrain et ta tolérance.';
   }
   function downloadJson(payload,filename){
     const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -872,7 +920,7 @@
   }
   function applySessionEditability(){
     const canEdit=isSelectedPlanActive();
-    ['sessWeek','sessDate','durH','durM','targetInput','naTargetInput','sessNotes','solverProduct','solverBtn','resetBtn','cancelEditBtn'].forEach(id=>{
+    ['sessWeek','sessDate','durH','durM','targetInput','naTargetInput','extraChoInput','extraNaInput','extraCafInput','sessNotes','solverProduct','solverBtn','resetBtn','cancelEditBtn'].forEach(id=>{
       const el=document.getElementById(id); if(el)el.disabled=!canEdit;
     });
     document.querySelectorAll('.seg-btn,.cond-btn').forEach(el=>el.disabled=!canEdit);
@@ -1036,20 +1084,21 @@
       cat:x.products?.category || 'Autres',
       note:x.products?.notes || ''
     })).filter(x=>x.qty>0 || x.plannedQty>0 || x.actualQty!=null);
+    const extras={cho:numOrNull(row.extra_cho_g),na:numOrNull(row.extra_sodium_mg),caf:numOrNull(row.extra_caffeine_mg)};
     const calc=mappedItems.reduce((a,it)=>{
       const q=it.qty; a.cho+=q*it.cho; a.na+=q*it.na; a.caf+=q*it.caf; return a;
-    },{cho:0,na:0,caf:0});
+    },{cho:extras.cho||0,na:extras.na||0,caf:extras.caf||0});
     return {
       id:row.id, planId:row.plan_id||null, week:row.week||null, date:row.session_date, type:row.type,
       duration_min:row.duration_minutes, target_cho_h:row.target_cho_per_hour,
       target_na_h:row.target_sodium_per_hour==null?null:Number(row.target_sodium_per_hour), conditions:row.conditions||null,
-      total_cho:calc.cho, total_na:calc.na, total_caf:calc.caf,
+      total_cho:calc.cho, total_na:calc.na, total_caf:calc.caf, extras:extras,
       items:mappedItems, notes:row.notes||'', linkedPlanId:row.linked_plan_id||null,
       status:row.status||'planned'
     };
   }
 
-  const SESSION_SELECT='id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,conditions,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))';
+  const SESSION_SELECT='id,user_id,plan_id,session_date,duration_minutes,target_cho_per_hour,actual_cho_per_hour,target_sodium_per_hour,actual_sodium_per_hour,target_caffeine_per_hour,actual_caffeine_per_hour,status,created_at,week,type,linked_plan_id,notes,conditions,extra_cho_g,extra_sodium_mg,extra_caffeine_mg,session_products(id,product_id,planned_quantity,actual_quantity,products(id,name,category,unit,cho_grams,sodium_mg,caffeine_mg,notes,user_id))';
   async function loadSessionsFromSupabase(){
     const {data,error}=await supabaseClient
       .from('sessions')
@@ -1059,23 +1108,23 @@
     state.sessions=(data||[]).map(r=>sessionFromDb(r,r.session_products||[]));
   }
 
-  function metricsForItems(items,durationMin){
-    const hours=(Number(durationMin)||0)/60; let cho=0,na=0,caf=0;
+  function metricsForItems(items,durationMin,extras){
+    const hours=(Number(durationMin)||0)/60; let cho=(extras&&extras.cho)||0,na=(extras&&extras.na)||0,caf=(extras&&extras.caf)||0;
     (items||[]).forEach(it=>{const q=Number(it.qty ?? it.actualQty ?? 0)||0;cho+=q*(Number(it.cho)||0);na+=q*(Number(it.na)||0);caf+=q*(Number(it.caf)||0);});
     return {actual_cho_per_hour:hours>0?cho/hours:null,actual_sodium_per_hour:hours>0?na/hours:null,actual_caffeine_per_hour:hours>0?caf/hours:null};
   }
-  async function updateSessionActualMetrics(sessionId,durationMin,items){
-    const metrics=metricsForItems(items,durationMin);
+  async function updateSessionActualMetrics(sessionId,durationMin,items,extras){
+    const metrics=metricsForItems(items,durationMin,extras);
     const {error}=await supabaseClient.from('sessions').update(metrics).eq('id',sessionId).eq('user_id',state.user.id);
     if(error) throw error; return metrics;
   }
   async function syncAllActualMetrics(){
     const realised=state.sessions.filter(s=>s.type==='realise');
-    for(const s of realised) await updateSessionActualMetrics(s.id,s.duration_min,s.items);
+    for(const s of realised) await updateSessionActualMetrics(s.id,s.duration_min,s.items,s.extras);
   }
 
   async function createSessionDb(session, plannedItems, actualItems){
-    const metrics=session.type==='realise'?metricsForItems(actualItems,session.duration_min):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null};
+    const metrics=session.type==='realise'?metricsForItems(actualItems,session.duration_min,session.extras):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null};
     const payload={
       user_id:state.user.id,
       plan_id:state.selectedPlanId,
@@ -1087,6 +1136,9 @@
       actual_cho_per_hour:metrics.actual_cho_per_hour,
       actual_sodium_per_hour:metrics.actual_sodium_per_hour,
       actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,
+      extra_cho_g:session.extras?session.extras.cho:null,
+      extra_sodium_mg:session.extras?session.extras.na:null,
+      extra_caffeine_mg:session.extras?session.extras.caf:null,
       status:session.type==='realise'?'completed':'planned',
       week:session.week,
       type:session.type,
@@ -1243,12 +1295,14 @@
 
   // ---------------- SOLVER ----------------
   function renderSolverOptions(){const sel=document.getElementById('solverProduct');sel.innerHTML=allProducts().map(p=>'<option value="'+p.id+'">'+esc(p.name)+' ('+p.cho+'g CHO/'+esc(p.unit)+')</option>').join('');}
-  document.getElementById('solverBtn').addEventListener('click',()=>{const id=document.getElementById('solverProduct').value,p=allProducts().find(x=>x.id===id),target=parseFloat(document.getElementById('targetInput').value),dur=durationMinutes(),resEl=document.getElementById('solverResult');if(!p||!target||target<=0||dur<=0){resEl.textContent='Renseigne une cible (g/h) et une durée avant de calculer.';return;}if(p.cho<=0){resEl.textContent=p.name+' n\'apporte pas de glucides — choisis un produit énergétique.';return;}const totalTargetCho=target*(dur/60),count=Math.ceil(totalTargetCho/p.cho*2)/2,interval=dur/count;state.quantities[p.id]=count;const input=document.querySelector('.qty-input[data-id="'+p.id+'"]');if(input)input.value=count;updateSummary();resEl.innerHTML='→ <b style="color:var(--cho)">'+fmt(count,1)+'</b> '+esc(p.unit)+' de "'+esc(p.name)+'" pour '+fmt(totalTargetCho,0)+' g CHO sur '+Math.round(dur)+' min — soit environ 1 prise toutes les <b>'+fmt(interval,0)+' min</b>. Quantité ajoutée à la séance.';});
+  document.getElementById('solverBtn').addEventListener('click',()=>{const id=document.getElementById('solverProduct').value,p=allProducts().find(x=>x.id===id),target=parseFloat(document.getElementById('targetInput').value),dur=durationMinutes(),resEl=document.getElementById('solverResult');if(!p||!target||target<=0||dur<=0){resEl.textContent='Renseigne une cible (g/h) et une durée avant de calculer.';return;}if(p.cho<=0){resEl.textContent=p.name+' n\'apporte pas de glucides — choisis un produit énergétique.';return;}const extraCho=readExtras().cho||0,totalTargetCho=Math.max(0,target*(dur/60)-extraCho);if(totalTargetCho<=0){resEl.textContent='Les apports complémentaires couvrent déjà la cible sur la durée saisie.';return;}const count=Math.ceil(totalTargetCho/p.cho*2)/2,interval=dur/count;state.quantities[p.id]=count;const input=document.querySelector('.qty-input[data-id="'+p.id+'"]');if(input)input.value=count;updateSummary();resEl.innerHTML='→ <b style="color:var(--cho)">'+fmt(count,1)+'</b> '+esc(p.unit)+' de "'+esc(p.name)+'" pour '+fmt(totalTargetCho,0)+' g CHO sur '+Math.round(dur)+' min'+(extraCho>0?' (cible moins '+fmt(extraCho,0)+' g d\'apports complémentaires)':'')+' — soit environ 1 prise toutes les <b>'+fmt(interval,0)+' min</b>. Quantité ajoutée à la séance.';});
 
   // ---------------- SUMMARY / TIMING ----------------
   function updateSummary(){
     updateNaSuggestion();
-    let cho=0,na=0,caf=0; allProducts().forEach(p=>{const q=state.quantities[p.id]||0;cho+=q*p.cho;na+=q*p.na;caf+=q*p.caf;});
+    document.getElementById('choHint').textContent=choHintText(durationMinutes());
+    const ex=readExtras();
+    let cho=ex.cho||0,na=ex.na||0,caf=ex.caf||0; allProducts().forEach(p=>{const q=state.quantities[p.id]||0;cho+=q*p.cho;na+=q*p.na;caf+=q*p.caf;});
     const dur=durationMinutes(),hours=dur/60,choH=hours>0?cho/hours:0,naH=hours>0?na/hours:0,target=parseFloat(document.getElementById('targetInput').value);
     document.getElementById('totCho').textContent=fmt(cho,0)+' g';document.getElementById('totNa').textContent=fmt(na,0)+' mg';document.getElementById('rateNa').textContent=hours>0?fmt(naH,0)+' mg/h':'—';{const naT=readNaTarget(),el=document.getElementById('rateNaPct');if(naT&&hours>0){const p=naH/naT*100;el.innerHTML='<b style="color:'+zoneCss(naZone(p))+'">'+fmt(p,0)+' %</b> de l\'objectif ('+naT+' mg/h)';}else el.textContent=naT?'':'Aucun objectif sodium';}document.getElementById('totCaf').textContent=fmt(caf,0)+' mg';document.getElementById('gaugeVal').textContent=fmt(choH,0);
     const gauge=document.getElementById('gauge'),label=document.getElementById('gaugeLabel');
@@ -1307,7 +1361,8 @@
     if(savingSession)return;
     if(!state.activePlan||state.selectedPlanId!==state.activePlan.id){alert('Ce plan est archivé et consultable uniquement.');return;}
     const products=allProducts(),items=[]; products.forEach(p=>{const q=state.quantities[p.id]||0;if(q>0)items.push({id:p.id,name:p.name,qty:q,unit:p.unit,cho:p.cho,na:p.na,caf:p.caf,cat:p.cat});});
-    if(items.length===0){alert('Ajoute au moins un produit avant d\'enregistrer.');return;}
+    const extras=readExtras();
+    if(items.length===0&&!hasExtras(extras)){alert('Ajoute au moins un produit ou un apport complémentaire avant d\'enregistrer.');return;}
     const dur=durationMinutes(),target=parseFloat(document.getElementById('targetInput').value)||null,naTarget=readNaTarget(),conditions=state.conditions,dateStr=document.getElementById('sessDate').value,week=document.getElementById('sessWeek').value.trim(),notes=document.getElementById('sessNotes').value.trim(),isEdit=!!state.editingSessionId,isConverting=isEdit&&state.editingSessionOriginalType==='plan'&&state.type==='realise';
     if(!dateStr){alert('Une date est requise pour enregistrer la séance.');return;}
     if(dur<=0){alert('La durée doit être supérieure à 0.');return;}
@@ -1317,20 +1372,20 @@
       if(isConverting){
         const plan=state.sessions.find(s=>s.id===state.editingSessionId);
         if(!plan)throw new Error('Prévision d\'origine introuvable.');
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:'realise',linkedPlanId:plan.id,notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:'realise',linkedPlanId:plan.id,notes,extras};
         const plannedItems=plan.items||[];
         const actualItems=items.map(it=>Object.assign({},it,{actualQty:it.qty,plannedQty:(plannedItems.find(x=>x.id===it.id)||{}).qty||0}));
         await createSessionDb(session,actualItems,actualItems);
       }else if(isEdit){
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:(state.sessions.find(s=>s.id===state.editingSessionId)||{}).linkedPlanId||null,notes};
-        const metrics=state.type==='realise'?metricsForItems(items,dur):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const sessionPayload={session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,target_sodium_per_hour:session.target_na_h,conditions:session.conditions,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:(state.sessions.find(s=>s.id===state.editingSessionId)||{}).linkedPlanId||null,notes,extras};
+        const metrics=state.type==='realise'?metricsForItems(items,dur,extras):{actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null}; const sessionPayload={session_date:session.date,duration_minutes:session.duration_min,target_cho_per_hour:session.target_cho_h,target_sodium_per_hour:session.target_na_h,conditions:session.conditions,actual_cho_per_hour:metrics.actual_cho_per_hour,actual_sodium_per_hour:metrics.actual_sodium_per_hour,actual_caffeine_per_hour:metrics.actual_caffeine_per_hour,extra_cho_g:extras.cho,extra_sodium_mg:extras.na,extra_caffeine_mg:extras.caf,status:session.type==='realise'?'completed':'planned',week:session.week,type:session.type,notes:session.notes};
         const existing=state.sessions.find(s=>s.id===state.editingSessionId),planItems=existing&&existing.type==='realise'&&existing.linkedPlanId?(state.sessions.find(s=>s.id===existing.linkedPlanId)||{}).items||[]:existing&&existing.items||[];
         const itemsForDb=items.map(it=>Object.assign({},it,{actualQty:state.type==='realise'?it.qty:null,plannedQty:state.type==='plan'?it.qty:((planItems.find(x=>x.id===it.id)||{}).qty||0)}));
         // Séance + produits en une seule transaction : en cas d'échec, rien n'est modifié.
         const {error}=await supabaseClient.rpc('update_session_with_products',{p_session_id:state.editingSessionId,p_session:sessionPayload,p_products:buildSessionProductRows(itemsForDb,planItems)});
         if(error)throw error;
       }else{
-        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:null,notes};
+        const session={date:dateStr,duration_min:dur,target_cho_h:target,target_na_h:naTarget,conditions,week:week,type:state.type,linkedPlanId:null,notes,extras};
         const itemsForDb=items.map(it=>Object.assign({},it,{plannedQty:it.qty,actualQty:state.type==='realise'?it.qty:null}));
         await createSessionDb(session,itemsForDb,itemsForDb);
       }
@@ -1343,7 +1398,7 @@
   function resetForm(showDate=true){
     state.quantities={};state.type='plan';state.editingSessionId=null;state.editingSessionOriginalType=null;
     document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-type')==='plan'));
-    document.getElementById('sessWeek').value='';document.getElementById('durH').value=2;document.getElementById('durM').value=20;document.getElementById('targetInput').value='';document.getElementById('naTargetInput').value='';state.naTargetManual=false;setConditions('tempere');document.getElementById('sessNotes').value='';document.getElementById('solverResult').textContent='';
+    document.getElementById('sessWeek').value='';document.getElementById('durH').value=2;document.getElementById('durM').value=20;document.getElementById('targetInput').value='';document.getElementById('naTargetInput').value='';state.naTargetManual=false;setConditions('tempere');setExtras(null);document.getElementById('sessNotes').value='';document.getElementById('solverResult').textContent='';
     if(showDate)document.getElementById('sessDate').value=new Date().toISOString().slice(0,10);
     document.getElementById('saveBtn').textContent='Enregistrer';document.getElementById('cancelEditBtn').style.display='none';document.getElementById('editingBanner').style.display='none';
     renderProducts();renderSolverOptions();updateSummary();
@@ -1356,14 +1411,14 @@
     if(!isSelectedPlanActive()){alert('Ce plan est archivé et consultable uniquement.');return;}
     const session=state.sessions.find(s=>s.id===id);if(!session)return;
     state.type=session.type||'plan';document.querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.getAttribute('data-type')===state.type));
-    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=Math.round(Number(session.duration_min)||0);document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';document.getElementById('naTargetInput').value=session.target_na_h!=null?session.target_na_h:'';state.naTargetManual=true;setConditions(session.conditions);
+    document.getElementById('sessWeek').value=session.week||'';document.getElementById('sessDate').value=session.date||'';const totalMin=Math.round(Number(session.duration_min)||0);document.getElementById('durH').value=Math.floor(totalMin/60);document.getElementById('durM').value=Math.round(totalMin%60);document.getElementById('targetInput').value=session.target_cho_h!=null?session.target_cho_h:'';document.getElementById('naTargetInput').value=session.target_na_h!=null?session.target_na_h:'';state.naTargetManual=true;setConditions(session.conditions);setExtras(session.extras);
     state.quantities={};(session.items||[]).forEach(item=>{if(item.id)state.quantities[item.id]=item.qty;});
     document.getElementById('sessNotes').value=session.notes||'';state.editingSessionId=id;state.editingSessionOriginalType=session.type||'plan';document.getElementById('saveBtn').textContent='Mettre à jour la séance';document.getElementById('cancelEditBtn').style.display='block';const banner=document.getElementById('editingBanner');banner.style.display='block';banner.innerHTML='Modification de : <b style="color:var(--text)">'+(session.week?esc(session.week)+' — ':'')+(session.type==='plan'?'Prévision':'Réalisé')+'</b>';renderProducts();renderSolverOptions();updateSummary();switchTab('seance');
   }
 
   // ---------------- SESSION LISTS ----------------
   function comparisonHTML(planSession,realiseSession){
-    const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div>'+cmpExtraRows(planSession,realiseSession)+'</div>';
+    const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('')+((hasExtras(planSession.extras)||hasExtras(realiseSession.extras))?'<div class="cmp-row"><span class="cmp-name">Apports complémentaires</span><span class="cmp-vals">'+(extrasText(planSession.extras)||'—')+' → '+(extrasText(realiseSession.extras)||'—')+'</span></div>':'');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div>'+cmpExtraRows(planSession,realiseSession)+'</div>';
   }
   // Lignes sodium/h et caféine : écart affiché sans couleur, car plus n'est pas forcément mieux.
   function cmpExtraRows(planSession,realiseSession){
@@ -1375,13 +1430,13 @@
     return html;
   }
   function sessionRowHTML(s){
-    const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).join(' · '),durTxt=fmtHM(s.duration_min),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
+    const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).concat(hasExtras(s.extras)?['+ ravitos : '+esc(extrasText(s.extras))]:[]).join(' · '),durTxt=fmtHM(s.duration_min),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     const canEdit=!!state.activePlan&&state.selectedPlanId===state.activePlan.id;
     return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+(s.conditions&&COND_LABEL[s.conditions]?'<span class="cond-chip">'+COND_EMOJI[s.conditions]+' '+COND_LABEL[s.conditions]+'</span>':'')+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+'<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+(s.target_na_h?'<span>Obj. Na <b style="color:'+zoneCss(naZone(naH/s.target_na_h*100))+'">'+fmt(naH/s.target_na_h*100,0)+'%</b></span>':'')+'</div>'+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button><button class="btn ghost small" data-hai="'+s.id+'" title="Résumé Markdown à coller dans Claude, ChatGPT…">🤖 Copier pour l\'IA</button></div>':'')+'</div>';
   }
   function categoryEmoji(cat){if(cat==='Hydratation')return '💧';if(cat==='Électrolytes')return '🧂';if(cat==='Gels')return '🍯';if(cat==='Gommes')return '🍬';if(cat==='Barres')return '🍫';if(cat==='Compotes')return '🍎';return '🔹';}
   function itemEmoji(it){return categoryEmoji(it.cat);}
-  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durTxt=fmtClock(s.duration_min),lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h'+(s.target_na_h?' · '+fmt(naH/s.target_na_h*100,0)+'% de l\'objectif':'')+')');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));lines.push('');lines.push('📊 Planifié avec Suivi Ravito : '+APP_URL);return lines.join('\n');}
+  function buildStravaSummary(s){const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?choH/s.target_cho_h*100:null,durTxt=fmtClock(s.duration_min),lines=[];lines.push('⚡ Nutrition'+(s.week?' — '+s.week:'')+' · '+durTxt);lines.push('🍞 '+fmt(s.total_cho,0)+'g glucides ('+fmt(choH,1)+'g/h'+(pct!=null?' · '+fmt(pct,0)+'% de la cible':'')+')');lines.push('🧂 '+fmt(s.total_na,0)+'mg sodium ('+fmt(naH,0)+'mg/h'+(s.target_na_h?' · '+fmt(naH/s.target_na_h*100,0)+'% de l\'objectif':'')+')');if(s.total_caf>0)lines.push('☕ '+fmt(s.total_caf,0)+'mg caféine');lines.push('');(s.items||[]).forEach(it=>lines.push(itemEmoji(it)+' '+fmt(it.qty,1)+'× '+it.name));if(hasExtras(s.extras))lines.push('🥤 Ravitos : '+extrasText(s.extras));lines.push('');lines.push('📊 Planifié avec Suivi Ravito : '+APP_URL);return lines.join('\n');}
   // ---------------- COPIER POUR L'IA (V2.15) ----------------
   // Résumé Markdown d'une séance réalisée, à coller dans un assistant IA. Aucune donnée personnelle
   // (e-mail, identifiants) : uniquement le contexte du plan, les apports et la tendance récente.
@@ -1404,7 +1459,7 @@
     L.push('- Profil de sudation : '+(sp?fmt(sp.rate,1)+' L/h · sodium de la sueur '+fmt(sp.na,0)+' mg/L · part à compenser '+fmt(sp.pct,0)+' %':'non renseigné'));
     L.push('');
     const choH=perH(s.total_cho,s),naH=perH(s.total_na,s),cafH=perH(s.total_caf,s);
-    L.push('## Apports réalisés','','| Apport | Total | Par heure | Objectif | % de l\'objectif |','|---|---|---|---|---|');
+    L.push('## Apports réalisés (produits + apports complémentaires)','','| Apport | Total | Par heure | Objectif | % de l\'objectif |','|---|---|---|---|---|');
     L.push('| Glucides | '+fmt(s.total_cho,0)+' g | '+(choH!=null?fmt(choH,1)+' g/h':'—')+' | '+(s.target_cho_h?fmt(s.target_cho_h,0)+' g/h':'—')+' | '+pct(choH,s.target_cho_h)+' |');
     L.push('| Sodium | '+fmt(s.total_na,0)+' mg | '+(naH!=null?fmt(naH,0)+' mg/h':'—')+' | '+(s.target_na_h?fmt(s.target_na_h,0)+' mg/h':'—')+' | '+pct(naH,s.target_na_h)+' |');
     L.push('| Caféine | '+fmt(s.total_caf,0)+' mg | '+(s.total_caf>0&&cafH!=null?fmt(cafH,0)+' mg/h':'—')+' | — | — |');
@@ -1413,6 +1468,7 @@
     const items=(s.items||[]).filter(it=>it.qty>0);
     if(items.length)items.forEach(it=>{const per=[fmt(it.cho,1)+' g glucides',fmt(it.na,0)+' mg sodium'];if(it.caf)per.push(fmt(it.caf,0)+' mg caféine');L.push('- '+fmt(it.qty,2)+' × '+it.name+(it.unit?' ('+it.unit+')':'')+' — par unité : '+per.join(', '));});
     else L.push('- Aucun produit enregistré');
+    if(hasExtras(s.extras))L.push('- Apports complémentaires (ravitos, hors produits, estimés par l\'utilisateur) : '+extrasText(s.extras));
     L.push('');
     const planned=s.linkedPlanId?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     if(planned){
@@ -1423,6 +1479,7 @@
       const pCho=perH(planned.total_cho,planned),pNa=perH(planned.total_na,planned);
       L.push('| **Glucides/h** | '+(pCho!=null?fmt(pCho,1):'—')+' g/h | '+(choH!=null?fmt(choH,1):'—')+' g/h |');
       L.push('| **Sodium/h** | '+(pNa!=null?fmt(pNa,0):'—')+' mg/h | '+(naH!=null?fmt(naH,0):'—')+' mg/h |');
+      if(hasExtras(planned.extras)||hasExtras(s.extras))L.push('| Apports complémentaires | '+(extrasText(planned.extras)||'—')+' | '+(extrasText(s.extras)||'—')+' |');
       if(planned.total_caf>0||s.total_caf>0)L.push('| **Caféine** | '+fmt(planned.total_caf,0)+' mg | '+fmt(s.total_caf,0)+' mg |');
       L.push('');
     }
@@ -1436,7 +1493,7 @@
       prev.forEach(x=>{const c=perH(x.total_cho,x),n=perH(x.total_na,x);L.push('| '+dateFr(x.date)+' | '+cell(x.week||'—')+' | '+fmtClock(x.duration_min)+' | '+(COND_LABEL[x.conditions]||'—')+' | '+(c!=null?fmt(c,1)+' g/h':'—')+' | '+(x.target_cho_h?fmt(x.target_cho_h,0)+' g/h':'—')+' | '+(n!=null?fmt(n,0)+' mg/h':'—')+' | '+(x.target_na_h?fmt(x.target_na_h,0)+' mg/h':'—')+' | '+fmt(x.total_caf,0)+' mg |');});
       L.push('');
     }
-    L.push('---','Résumé Suivi Ravito V'+APP_VERSION+'. Apports issus des étiquettes des produits saisis par l\'utilisateur ; les apports non saisis (ravitos, repas avant la séance) ne sont pas comptés.');
+    L.push('---','Résumé Suivi Ravito V'+APP_VERSION+'. Apports issus des étiquettes des produits saisis par l\'utilisateur, plus les apports complémentaires (ravitos) qu\'il a estimés ; les apports non saisis (repas avant la séance…) ne sont pas comptés.');
     return L.join('\n');
   }
   async function copyToClipboard(text){if(navigator.clipboard&&navigator.clipboard.writeText&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true;}catch(e){}}try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.left='-9999px';document.body.appendChild(ta);ta.focus();ta.select();const ok=document.execCommand('copy');document.body.removeChild(ta);return ok;}catch(e){return false;}}
@@ -1596,7 +1653,7 @@
   function switchTab(name){const btn=document.querySelector('.tab-btn[data-tab="'+name+'"]');if(btn)btn.click();}
   document.querySelectorAll('.tab-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));btn.classList.add('active');const tab=btn.getAttribute('data-tab');document.getElementById('tab-'+tab).classList.add('active');if(tab==='graphique')renderChart();}));
   document.querySelectorAll('.seg-btn').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.seg-btn').forEach(b=>b.classList.remove('active'));btn.classList.add('active');state.type=btn.getAttribute('data-type');}));
-  ['durH','durM','targetInput'].forEach(id=>document.getElementById(id).addEventListener('input',updateSummary));
+  ['durH','durM','targetInput','extraChoInput','extraNaInput','extraCafInput'].forEach(id=>document.getElementById(id).addEventListener('input',updateSummary));
   // Dès que l'utilisateur saisit l'objectif sodium, la suggestion ne l'écrase plus.
   document.getElementById('naTargetInput').addEventListener('input',()=>{state.naTargetManual=true;updateSummary();});
   document.querySelectorAll('.cond-btn').forEach(btn=>btn.addEventListener('click',()=>{setConditions(btn.getAttribute('data-cond'));updateSummary();}));
@@ -1722,5 +1779,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.15 -->
+<!-- Suivi Ravito v2.16 -->
 </html>

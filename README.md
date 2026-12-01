@@ -12,24 +12,6 @@ Application : https://maxohmlab.github.io/suivi-ravito/
 - Calcul des quantités et du rythme de prise à partir des produits sélectionnés. Les produits caféinés sont placés à partir de la mi-séance (V2.15).
 - Bibliothèque de produits personnalisable.
 
-### Objectif sodium — V2.14
-- **Profil de sudation**, commun à tous les plans : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%).
-- **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main.
-- Pourcentage de l'objectif dans les résultats, les listes de séances, la comparaison prévu → réalisé, le résumé Strava et le graphique. Zone verte entre 80 et 120 %.
-
-### Copier pour l'IA — V2.15
-Sur chaque séance réalisée, le bouton **« 🤖 Copier pour l'IA »** copie un résumé Markdown de la séance. Colle-le dans Claude, ChatGPT ou un autre assistant, avec ta question : par exemple, que penser de l'exécution et quoi ajuster à la prochaine sortie.
-
-Le résumé contient :
-- le contexte : plan, course visée (J-x), semaine, date, durée, conditions, profil de sudation ;
-- les glucides, le sodium et la caféine : total, par heure, objectif et % de l'objectif ;
-- les produits consommés et leurs valeurs par unité ;
-- la comparaison prévu → réalisé (durée et quantités), si la séance est liée à une prévision ;
-- tes notes ;
-- les 5 séances réalisées précédentes du même plan, pour la tendance.
-
-Aucune donnée de compte (e-mail, identifiants) n'y figure. Tes notes y sont : relis-les avant de partager.
-
 ### Séances planifiées et réalisées
 - Création de séances planifiées et enregistrement des apports réellement consommés.
 - Association d'une séance réalisée à sa séance planifiée.
@@ -47,6 +29,28 @@ Suivi Ravito permet de conserver plusieurs cycles de préparation au sein du mê
 - **Bibliothèque commune :** les produits restent disponibles d'un plan à l'autre.
 
 Les plans archivés sont destinés à la consultation : les séances ne doivent pas y être modifiées ni recevoir de nouvelles entrées.
+
+### Objectif sodium — V2.14
+- **Profil de sudation**, commun à tous les plans : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%).
+- **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main.
+- Pourcentage de l'objectif dans les résultats, les listes de séances, la comparaison prévu → réalisé, le résumé Strava et le graphique. Zone verte entre 80 et 120 %.
+
+### Copier pour l'IA — V2.15
+Sur chaque séance réalisée, le bouton **« 🤖 Copier pour l'IA »** copie un résumé Markdown de la séance. Colle-le dans Claude, ChatGPT ou un autre assistant, avec ta question : par exemple, que penser de l'exécution et quoi ajuster à la prochaine sortie.
+
+Le résumé contient :
+- le contexte : plan, course visée (J-x), semaine, date, durée, conditions, profil de sudation ;
+- les glucides, le sodium et la caféine : total, par heure, objectif et % de l'objectif ;
+- les produits consommés et leurs valeurs par unité, ainsi que les apports complémentaires (V2.16) ;
+- la comparaison prévu → réalisé (durée et quantités), si la séance est liée à une prévision ;
+- tes notes ;
+- les 5 séances réalisées précédentes du même plan, pour la tendance.
+
+Aucune donnée de compte (e-mail, identifiants) n'y figure. Tes notes y sont : relis-les avant de partager.
+
+### Apports complémentaires et aide CHO/h — V2.16
+- **Apports complémentaires** : glucides (g), sodium (mg) et caféine (mg) pris en dehors des produits (ravitos, buffet, boisson…), saisis en total sur la séance. Facultatifs, ils s'ajoutent aux totaux, aux valeurs par heure et aux pourcentages des objectifs, et apparaissent dans les listes, la comparaison prévu → réalisé et les deux résumés copiables.
+- **Aide cible CHO/h** : repère indicatif sous la cible selon la durée saisie (moins d'1 h · 1 h à 2 h 30 · plus de 2 h 30), sans pré-remplir la cible.
 
 ### Graphique et progression
 - Visualisation des séances planifiées et réalisées.
@@ -83,3 +87,4 @@ Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a b
 | [`001_update_session_with_products.sql`](sql/001_update_session_with_products.sql) | V2.13.2 | Modification d'une séance et de ses produits en une seule transaction. |
 | [`002_create_next_plan.sql`](sql/002_create_next_plan.sql) | V2.13.3 | Archivage du plan actif et création du suivant en une seule transaction. |
 | [`003_sodium.sql`](sql/003_sodium.sql) | V2.14 | Profil de sudation (`profiles`), conditions de séance (`sessions`) ; `update_session_with_products` enregistre aussi l'objectif sodium et les conditions. |
+| [`004_extras.sql`](sql/004_extras.sql) | V2.16 | Apports complémentaires de la séance (`sessions.extra_cho_g`, `extra_sodium_mg`, `extra_caffeine_mg`) ; `update_session_with_products` les enregistre aussi. |
