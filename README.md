@@ -9,13 +9,26 @@ Application : https://maxohmlab.github.io/suivi-ravito/
 ### Nutrition
 - Calcul des apports en glucides (CHO), sodium et caféine.
 - Comparaison des apports avec les objectifs définis.
-- Calcul des quantités et du rythme de prise à partir des produits sélectionnés. Les produits caféinés sont placés à partir de la mi-séance.
+- Calcul des quantités et du rythme de prise à partir des produits sélectionnés. Les produits caféinés sont placés à partir de la mi-séance (V2.15).
 - Bibliothèque de produits personnalisable.
 
 ### Objectif sodium — V2.14
 - **Profil de sudation**, commun à tous les plans : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%).
 - **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main.
 - Pourcentage de l'objectif dans les résultats, les listes de séances, la comparaison prévu → réalisé, le résumé Strava et le graphique. Zone verte entre 80 et 120 %.
+
+### Copier pour l'IA — V2.15
+Sur chaque séance réalisée, le bouton **« 🤖 Copier pour l'IA »** copie un résumé Markdown de la séance. Colle-le dans Claude, ChatGPT ou un autre assistant, avec ta question : par exemple, que penser de l'exécution et quoi ajuster à la prochaine sortie.
+
+Le résumé contient :
+- le contexte : plan, course visée (J-x), semaine, date, durée, conditions, profil de sudation ;
+- les glucides, le sodium et la caféine : total, par heure, objectif et % de l'objectif ;
+- les produits consommés et leurs valeurs par unité ;
+- la comparaison prévu → réalisé (durée et quantités), si la séance est liée à une prévision ;
+- tes notes ;
+- les 5 séances réalisées précédentes du même plan, pour la tendance.
+
+Aucune donnée de compte (e-mail, identifiants) n'y figure. Tes notes y sont : relis-les avant de partager.
 
 ### Séances planifiées et réalisées
 - Création de séances planifiées et enregistrement des apports réellement consommés.
@@ -40,11 +53,11 @@ Les plans archivés sont destinés à la consultation : les séances ne doivent 
 - Identification visuelle des séances planifiées et réalisées.
 - Suivi de l'exécution au fil du temps et comparaison avec la cible.
 - Sélecteur CHO/h ou Sodium/h, avec export PNG.
-- Indicateurs de régularité du plan : réalisation (prévisions passées converties en séances réalisées), séances réalisées dans la cible (zone verte) et exécution moyenne en % de la cible, pour la métrique affichée.
+- **Indicateurs de régularité du plan (V2.15) :** réalisation (prévisions passées converties en séances réalisées), séances réalisées dans la cible (zone verte) et exécution moyenne en % de la cible, pour la métrique affichée.
 
 ### Partage et données
 - Génération d'un résumé copiable pour Strava, terminé par un lien vers l'application.
-- Copier pour l'IA : résumé Markdown d'une séance réalisée (contexte, apports vs objectifs, produits, prévu → réalisé, notes, tendance des 5 séances précédentes), à coller dans Claude, ChatGPT, etc.
+- Résumé « Copier pour l'IA » d'une séance réalisée (voir plus haut).
 - Export complet des données en JSON : tous les plans (actif et archivés) avec leurs séances, les produits et le profil.
 - Export et import des produits personnels en JSON (compatible avec les fichiers de la V1). L'import ajoute uniquement les nouveaux produits, sans modifier la bibliothèque existante.
 - Authentification et stockage des données via Supabase.
