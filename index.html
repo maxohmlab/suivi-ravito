@@ -1417,6 +1417,7 @@
     const planned=s.linkedPlanId?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     if(planned){
       L.push('## Prévu → réalisé','','| Produit | Prévu | Réalisé |','|---|---|---|');
+      L.push('| **Durée** | '+fmtClock(planned.duration_min)+' | '+fmtClock(s.duration_min)+' |');
       const pm={},rm={};(planned.items||[]).forEach(it=>{pm[it.name]=(pm[it.name]||0)+it.qty;});(s.items||[]).forEach(it=>{rm[it.name]=(rm[it.name]||0)+it.qty;});
       Array.from(new Set(Object.keys(pm).concat(Object.keys(rm)))).forEach(n=>L.push('| '+cell(n)+' | '+fmt(pm[n]||0,2)+' | '+fmt(rm[n]||0,2)+' |'));
       const pCho=perH(planned.total_cho,planned),pNa=perH(planned.total_na,planned);
@@ -1431,8 +1432,8 @@
     // Tendance : les 5 séances réalisées précédentes du même plan (datées, antérieures à celle-ci).
     const prev=s.date?state.sessions.filter(x=>x.type==='realise'&&x.id!==s.id&&x.date&&x.date<s.date).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5).reverse():[];
     if(prev.length){
-      L.push('## Séances réalisées précédentes (même plan)','','| Date | Semaine | Durée | Conditions | Glucides/h (cible) | Sodium/h (objectif) | Caféine |','|---|---|---|---|---|---|---|');
-      prev.forEach(x=>{const c=perH(x.total_cho,x),n=perH(x.total_na,x);L.push('| '+dateFr(x.date)+' | '+cell(x.week||'—')+' | '+fmtClock(x.duration_min)+' | '+(COND_LABEL[x.conditions]||'—')+' | '+(c!=null?fmt(c,1):'—')+' g/h'+(x.target_cho_h?' ('+fmt(x.target_cho_h,0)+')':'')+' | '+(n!=null?fmt(n,0):'—')+' mg/h'+(x.target_na_h?' ('+fmt(x.target_na_h,0)+')':'')+' | '+fmt(x.total_caf,0)+' mg |');});
+      L.push('## Séances réalisées précédentes (même plan)','','| Date | Semaine | Durée | Conditions | Glucides/h | Cible CHO | Sodium/h | Objectif Na | Caféine |','|---|---|---|---|---|---|---|---|---|');
+      prev.forEach(x=>{const c=perH(x.total_cho,x),n=perH(x.total_na,x);L.push('| '+dateFr(x.date)+' | '+cell(x.week||'—')+' | '+fmtClock(x.duration_min)+' | '+(COND_LABEL[x.conditions]||'—')+' | '+(c!=null?fmt(c,1)+' g/h':'—')+' | '+(x.target_cho_h?fmt(x.target_cho_h,0)+' g/h':'—')+' | '+(n!=null?fmt(n,0)+' mg/h':'—')+' | '+(x.target_na_h?fmt(x.target_na_h,0)+' mg/h':'—')+' | '+fmt(x.total_caf,0)+' mg |');});
       L.push('');
     }
     L.push('---','Résumé Suivi Ravito V'+APP_VERSION+'. Apports issus des étiquettes des produits saisis par l\'utilisateur ; les apports non saisis (ravitos, repas avant la séance) ne sont pas comptés.');

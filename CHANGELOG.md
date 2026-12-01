@@ -7,6 +7,8 @@ Historique des versions et principales évolutions du projet.
 ### Copier pour l'IA
 - Bouton **« Copier pour l'IA »** sur chaque séance réalisée, à côté de « Copier pour Strava ». Il copie un résumé Markdown : plan et course visée (J-x), semaine, date, durée, conditions, profil de sudation ; tableau des apports (glucides, sodium, caféine : total, par heure, objectif, %) ; produits consommés avec leurs valeurs par unité ; comparaison prévu → réalisé si la séance est liée ; notes ; les 5 séances réalisées précédentes du même plan.
 - Aucune donnée de compte (e-mail, identifiants) dans l'export.
+- La comparaison prévu → réalisé indique aussi la durée prévue et réalisée. Sans elle, des quantités identiques donnaient des g/h différents sans explication.
+- Dans le tableau des séances précédentes, la cible CHO et l'objectif sodium ont chacun leur colonne, avec « — » quand il n'y en a pas.
 
 ### Indicateurs de régularité
 - Onglet Graphique : trois indicateurs au-dessus du graphique, pour le plan consulté.
