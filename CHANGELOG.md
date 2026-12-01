@@ -2,6 +2,31 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.15] — 2026-12-01
+
+### Copier pour l'IA
+- Bouton **« Copier pour l'IA »** sur chaque séance réalisée, à côté de « Copier pour Strava ». Il copie un résumé Markdown : plan et course visée (J-x), semaine, date, durée, conditions, profil de sudation ; tableau des apports (glucides, sodium, caféine : total, par heure, objectif, %) ; produits consommés avec leurs valeurs par unité ; comparaison prévu → réalisé si la séance est liée ; notes ; les 5 séances réalisées précédentes du même plan.
+- Aucune donnée de compte (e-mail, identifiants) dans l'export.
+
+### Indicateurs de régularité
+- Onglet Graphique : trois indicateurs au-dessus du graphique, pour le plan consulté.
+  - **Réalisation** : prévisions converties en séance réalisée, parmi celles dont la date est passée (les prévisions du jour ou à venir ne comptent pas comme manquées).
+  - **Dans la cible** : séances réalisées liées dans la zone verte (CHO 95–115 % · sodium 80–120 %).
+  - **Exécution moyenne** : pourcentage moyen de la cible, avec l'écart (ex. « −6 % en dessous de la cible ») et la couleur de la zone. Remplace la mention « exécution moyenne » de la ligne de statistiques.
+- Les deux derniers suivent le sélecteur CHO/h | Sodium/h et portent sur les mêmes séances que la ligne pleine du graphique.
+
+### Plan de prise — caféine
+- Les gels et gommes caféinés ne sont plus placés au hasard parmi les autres (un gel CAF pouvait tomber à 0:20). Les horaires ne changent pas, mais les prises caféinées vont sur les créneaux à partir de la mi-séance : une prise → premier créneau de la seconde moitié ; plusieurs → réparties jusqu'au dernier créneau. Exemple sur 2h20 avec 5 gels dont 1 CAF : le CAF passe à 1h10. Les autres prises gardent leur ordre.
+- Les prises caféinées sont signalées par ☕.
+
+### Aide — sodium
+- Carte « Objectif sodium » : fourchette indicative souvent citée sans profil de sudation (environ 300 à 600 mg/h, avec de grands écarts individuels), sans pré-remplir l'objectif.
+- Avertissement : informations indicatives, pas un avis médical ; avis médical en cas d'hypertension, de maladie rénale ou cardiaque ou de régime pauvre en sel ; l'hyponatrémie à l'effort vient surtout d'une boisson excessive.
+- Onglet Séance : rappel « ⚠ Ces informations sont indicatives et ne remplacent pas un avis médical. » sous les conditions, avec ou sans profil de sudation.
+
+### Base de données
+- Aucune migration.
+
 ## [V2.14] — 2026-11-30
 
 ### Objectif sodium personnalisé
