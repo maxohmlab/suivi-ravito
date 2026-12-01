@@ -14,6 +14,7 @@ Application : https://maxohmlab.github.io/suivi-ravito/
 
 ### Séances planifiées et réalisées
 - Création de séances planifiées et enregistrement des apports réellement consommés.
+- Import des prévisions d'un plan en une fois depuis un CSV (V2.17, voir plus bas).
 - Association d'une séance réalisée à sa séance planifiée.
 - Comparaison planifié/réalisé pour analyser l'exécution : quantités par produit, total CHO, sodium/h et caféine.
 - Calcul des indicateurs réels à partir des quantités consommées et des caractéristiques actuelles des produits.
@@ -52,6 +53,16 @@ Aucune donnée de compte (e-mail, identifiants) n'y figure. Tes notes y sont : r
 - **Apports complémentaires** : glucides (g), sodium (mg) et caféine (mg) pris en dehors des produits (ravitos, buffet, boisson…), saisis en total sur la séance. Facultatifs, ils s'ajoutent aux totaux, aux valeurs par heure et aux pourcentages des objectifs, et apparaissent dans les listes, la comparaison prévu → réalisé et les deux résumés copiables.
 - **Aide cible CHO/h** : repère indicatif sous la cible selon la durée saisie (moins d'1 h · 1 h à 2 h 30 · plus de 2 h 30), sans pré-remplir la cible.
 
+### Import de séances prévues (CSV) — V2.17
+Pour créer en une fois les prévisions d'un plan (préparé par exemple avec une IA), puis compléter chaque séance avec ses produits. Onglet **Planifiées**, bloc « Importer des prévisions (CSV) ».
+
+- **Entrée** : texte collé ou fichier, séparateur `;`, en-tête `date;semaine;duree_min;cible_cho_g_h;objectif_sodium_mg_h;conditions;notes`. Obligatoires : `date` (AAAA-MM-JJ) et `duree_min` (> 0). `conditions` : `frais`, `tempere` ou `chaud`. Guillemets, `;` dans les notes et virgule décimale acceptés.
+- **« Copier le modèle pour l'IA »** : consignes de format et exemple, à coller dans un assistant avec la description du plan.
+- **Aperçu obligatoire** avec l'état de chaque ligne (à importer, date déjà prévue, erreur et motif). L'import est bloqué tant qu'il reste une erreur.
+- **Plan actif uniquement.** Les dates qui ont déjà une prévision sont ignorées ; aucune séance existante n'est modifiée.
+- **Tout ou rien** : toutes les lignes sont insérées en un seul appel, en type « Prévision », sans produits.
+- **« À compléter »** : une prévision sans produit ni apport complémentaire est signalée dans la liste et la bannière « Prochaine séance ». Elle n'est pas tracée à 0 g/h dans le graphique (sa cible reste sur la ligne pointillée), et la comparaison prévu → réalisé n'affiche pas d'écart d'apports pour elle.
+
 ### Graphique et progression
 - Visualisation des séances planifiées et réalisées.
 - Identification visuelle des séances planifiées et réalisées.
@@ -88,3 +99,5 @@ Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a b
 | [`002_create_next_plan.sql`](sql/002_create_next_plan.sql) | V2.13.3 | Archivage du plan actif et création du suivant en une seule transaction. |
 | [`003_sodium.sql`](sql/003_sodium.sql) | V2.14 | Profil de sudation (`profiles`), conditions de séance (`sessions`) ; `update_session_with_products` enregistre aussi l'objectif sodium et les conditions. |
 | [`004_extras.sql`](sql/004_extras.sql) | V2.16 | Apports complémentaires de la séance (`sessions.extra_cho_g`, `extra_sodium_mg`, `extra_caffeine_mg`) ; `update_session_with_products` les enregistre aussi. |
+
+La V2.17 (import CSV) ne nécessite aucune nouvelle migration : elle insère des lignes dans `sessions` avec les colonnes existantes.

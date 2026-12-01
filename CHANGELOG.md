@@ -2,6 +2,26 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.17] — 2026-12-01
+
+### Import de séances prévues (CSV)
+- Onglet **Planifiées**, bloc **« Importer des prévisions (CSV) »** : crée en une fois les prévisions d'un plan, par exemple préparé avec une IA. Note ajoutée dans l'introduction de l'onglet.
+- Texte collé ou fichier `.csv` (UTF-8, ou Windows-1252 pour un fichier enregistré par Excel), séparateur `;`, en-tête `date;semaine;duree_min;cible_cho_g_h;objectif_sodium_mg_h;conditions;notes`. Obligatoires : `date` (AAAA-MM-JJ) et `duree_min` (> 0). Ordre des colonnes libre, colonnes facultatives omissibles. Guillemets, `;` et retours à la ligne dans les notes, virgule décimale acceptés.
+- Bouton **« Copier le modèle pour l'IA »** : consignes de format et exemple.
+- **Aperçu** ligne par ligne avant import : à importer, date déjà prévue (ignorée) ou erreur avec son motif (date impossible ou mal écrite, durée manquante ou nulle, valeur négative ou non numérique, conditions inconnues, colonnes en trop, même date deux fois dans le fichier…). Erreurs d'en-tête (colonne inconnue ou obligatoire absente, séparateur virgule) signalées avant tout.
+- **Import bloqué tant qu'il reste une erreur.** Modifier le texte efface l'aperçu : il faut vérifier à nouveau. La vérification est refaite au moment d'importer.
+- **Plan actif uniquement** (bloc masqué sur un plan archivé). Les dates qui ont déjà une prévision sont ignorées ; aucune séance existante n'est modifiée.
+- Insertion de toutes les lignes **en un seul appel (tout ou rien)**, type « plan », status « planned », sans produits. Bouton désactivé pendant l'envoi. Cible CHO et objectif sodium vides (ou 0) = non renseignés ; le repère CHO/h selon la durée s'affiche à l'ouverture via « modifier ». 200 lignes au maximum par import.
+
+### Prévisions « à compléter »
+- Une prévision sans produit ni apport complémentaire (importée ou saisie) est marquée **« à compléter »** dans la liste des Planifiées et dans la bannière « Prochaine séance ». Elle affiche ses cibles au lieu d'une barre et de « 0 g/h ».
+- Graphique : pas de point à 0 g/h pour ces prévisions ; leur cible reste sur la ligne pointillée. Leur nombre est indiqué sous le graphique.
+- Comparaison prévu → réalisé et « Copier pour l'IA » : pour une séance réalisée liée à une prévision sans produit, pas d'écart d'apports (« 0 → X ») mais une mention explicite, et la durée prévue/réalisée.
+- Indicateurs de régularité et export JSON inchangés : une prévision importée compte normalement dans « Réalisation », et l'export conserve les données brutes.
+
+### Base de données
+- Aucune migration nécessaire : l'import utilise les colonnes existantes de `sessions`.
+
 ## [V2.16] — 2026-12-01
 
 ### Apports complémentaires (ravitos)

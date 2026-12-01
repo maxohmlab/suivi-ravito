@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.16 — apports complémentaires (ravitos), aide cible CHO/h selon la durée. Base : V2.15. Nécessite sql/004_extras.sql. -->
+  <!-- Suivi Ravito V2.17 — import CSV de séances prévues, séances « à compléter ». Base : V2.16. Aucune nouvelle migration (sql/004_extras.sql toujours requise). -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.16 MaxOhmLab</title>
+<title>Suivi Ravito — v2.17 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -223,6 +223,29 @@
   .hist-copy-row .btn{width:100%;transition:background .15s,color .15s,border-color .15s;}
   .hist-copy-row{display:flex;gap:8px;} .hist-copy-row .btn{flex:1;min-width:0;}
   .hist-linked{font-size:11px;color:var(--good);margin-top:4px;font-weight:600;}
+  /* V2.17 — prévisions sans produit ni apport complémentaire, import CSV */
+  .todo-chip{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:0.04em;padding:2px 7px;border-radius:20px;
+    background:rgba(251,191,36,0.15);color:var(--warn);font-weight:700;margin-left:6px;vertical-align:1px;}
+  .hist-todo{font-size:12px;color:var(--text-dim);margin-top:8px;}
+  .hist-todo b{color:var(--text);}
+  .import-box{margin:6px 0 14px;}
+  .import-box textarea{font-family:'JetBrains Mono';font-size:12px;min-height:130px;margin-top:8px;white-space:pre;overflow-x:auto;}
+  .import-actions{flex-wrap:wrap;margin-top:8px;}
+  .import-actions .btn{min-width:160px;}
+  code{font-family:'JetBrains Mono';font-size:11.5px;color:var(--text-dim);word-break:break-all;}
+  .import-summary{font-size:12.5px;color:var(--text-dim);margin:14px 0 6px;}
+  .import-summary b{color:var(--text);}
+  .import-errors{color:var(--bad);font-size:12.5px;margin:12px 0 0;padding-left:18px;}
+  .import-table-wrap{overflow-x:auto;margin-top:4px;}
+  .import-table td{vertical-align:top;font-size:12px;}
+  .import-table td.num{font-family:'JetBrains Mono';white-space:nowrap;}
+  .import-table .notes{color:var(--text-dimmer);font-style:italic;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .st-ok{color:var(--good);font-weight:600;white-space:nowrap;}
+  .st-dup{color:var(--warn);}
+  .st-error{color:var(--bad);}
+  .import-result{font-size:12.5px;color:var(--good);margin:0 0 12px;}
+  .import-result:empty{display:none;}
+  .import-box .btn:disabled{opacity:.45;cursor:not-allowed;}
   .cmp-block{background:var(--surface-3);border-radius:var(--radius-sm);padding:9px 10px;margin-top:9px;}
   .cmp-title{font-size:10.5px;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-dimmer);font-weight:700;margin-bottom:6px;}
   .cmp-row{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--text-dim);padding:2px 0;}
@@ -547,6 +570,21 @@
     <div class="card">
       <h2>Séances planifiées</h2>
       <p>Tes prévisions à venir. Le jour J, ouvre la séance en "Modifier", ajuste les quantités réellement prises, bascule le type sur "Réalisé" puis enregistre — elle passera dans l'Historique.</p>
+      <p class="hint">Plan préparé ailleurs (par exemple avec une IA) ? Importe toutes ses prévisions d'un coup avec « Importer des prévisions (CSV) », puis complète chaque séance avec ses produits via « modifier ». Une prévision sans produit ni apport complémentaire est marquée « à compléter ».</p>
+      <details class="custom-add import-box" id="importBox">
+        <summary>Importer des prévisions (CSV)</summary>
+        <div class="hint">Une ligne par séance, séparateur « ; », avec l'en-tête :<br><code>date;semaine;duree_min;cible_cho_g_h;objectif_sodium_mg_h;conditions;notes</code><br>Obligatoires : <b>date</b> (AAAA-MM-JJ) et <b>duree_min</b> (minutes, &gt; 0). Le reste est facultatif ; conditions : frais, tempere ou chaud. Les séances sont ajoutées au plan actif, sans produits. Les dates qui ont déjà une prévision sont ignorées, et aucune séance existante n'est modifiée.</div>
+        <div class="actions import-actions">
+          <button class="btn ghost small" id="importTemplateBtn" type="button" title="Consignes et exemple à coller dans Claude, ChatGPT…">📋 Copier le modèle pour l'IA</button>
+          <button class="btn ghost small" id="importFileBtn" type="button">📂 Choisir un fichier</button>
+          <input type="file" id="importFile" accept=".csv,.txt,text/csv,text/plain" style="display:none;">
+        </div>
+        <label for="importText" class="hint" style="display:block;margin-top:10px;">Contenu CSV (collé ou chargé depuis le fichier, modifiable)</label>
+        <textarea id="importText" rows="7" spellcheck="false" autocomplete="off" placeholder="date;semaine;duree_min;cible_cho_g_h;objectif_sodium_mg_h;conditions;notes&#10;2027-01-10;S1;90;40;;tempere;Sortie longue facile"></textarea>
+        <button class="btn" id="importCheckBtn" type="button" style="width:100%;margin-top:8px;">Vérifier</button>
+        <div id="importPreview" aria-live="polite"></div>
+      </details>
+      <div id="importResult" class="import-result" role="status" aria-live="polite"></div>
       <div id="planList"></div>
     </div>
   </div>
@@ -573,7 +611,7 @@
       <div class="actions" style="margin-top:14px;">
         <button class="btn ghost" id="exportChartBtn" style="display:none;">⬇ Exporter en PNG</button>
       </div>
-      <div class="hint" style="margin-top:10px;">Ligne pointillée = cible · ligne pleine = progression des séances réalisées liées à une prévision · point plein = séance réalisée · point creux = prévision. Couleur du point : vert = dans la cible, orange = écart modéré, rouge = hors cible. CHO : vert entre 95 et 115 % de la cible. Sodium : vert entre 80 et 120 % de l'objectif (le besoin en sodium est moins précis).</div>
+      <div class="hint" style="margin-top:10px;">Ligne pointillée = cible · ligne pleine = progression des séances réalisées liées à une prévision · point plein = séance réalisée · point creux = prévision (une prévision « à compléter », sans produit, n'a pas de point : seule sa cible est tracée). Couleur du point : vert = dans la cible, orange = écart modéré, rouge = hors cible. CHO : vert entre 95 et 115 % de la cible. Sodium : vert entre 80 et 120 % de l'objectif (le besoin en sodium est moins précis).</div>
     </div>
   </div>
 
@@ -587,6 +625,7 @@
         <li><b>Crée un plan</b> avec « Clôturer et créer un plan » lorsque tu termines une préparation. Le plan actuel est archivé et un nouveau plan actif est créé. Les séances précédentes sont conservées et ne sont pas transférées au nouveau cycle.</li>
         <li><b>Consulte un plan archivé</b> en le sélectionnant dans la liste. Ses séances planifiées, son historique, ses comparaisons et son graphique restent consultables. Le formulaire de séance passe en lecture seule pour éviter toute modification accidentelle. Sélectionne le plan actif pour reprendre la planification.</li>
         <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h, objectif sodium/h, conditions et produits envisagés. Enregistre — elle apparaît dans « Planifiées ».</li>
+        <li><b>Importe un plan complet</b> (onglet Planifiées, « Importer des prévisions (CSV) ») : toutes les prévisions sont créées d'un coup, sans produits, et marquées « à compléter ». Ouvre ensuite chacune via « modifier » pour ajouter les produits envisagés. Voir la carte « Importer des prévisions » ci-dessous.</li>
         <li><b>Apports complémentaires</b> (bloc « Apports complémentaires (ravitos) » sous les produits) : saisis en total sur la séance les glucides, le sodium et la caféine pris en dehors de tes produits (ravitos, buffet, boisson…). Ils s'ajoutent aux totaux, aux valeurs par heure et aux pourcentages des objectifs. Laisse vide s'il n'y en a pas.</li>
         <li><b>Le jour J</b>, ouvre la prévision via « Modifier » dans l'onglet Planifiées, ajuste les quantités réellement prises, passe le type sur « Réalisé » et enregistre. La prévision d'origine est conservée pour la comparaison.</li>
         <li><b>Suis ta régularité</b> dans l'onglet Graphique : <i>Réalisation</i> = prévisions passées converties en séance réalisée ; <i>Dans la cible</i> = séances réalisées liées dans la zone verte ; <i>Exécution moyenne</i> = pourcentage moyen de la cible. Les deux derniers suivent le sélecteur CHO/h | Sodium/h.</li>
@@ -657,6 +696,35 @@
     </div>
 
     <div class="card">
+      <h2>Importer des prévisions (CSV)</h2>
+      <p>Pour créer en une fois les prévisions d'un plan (préparé par exemple avec une IA) : onglet Planifiées, bloc « Importer des prévisions (CSV) ».</p>
+      <ol class="help-steps">
+        <li><b>Prépare le CSV.</b> « Copier le modèle pour l'IA » copie les consignes et un exemple : colle-les dans Claude, ChatGPT… avec la description de ton plan, puis récupère le CSV obtenu. Tu peux aussi l'écrire toi-même ou l'exporter d'un tableur (format CSV, séparateur point-virgule).</li>
+        <li><b>Colle le texte ou choisis le fichier</b>, puis clique sur « Vérifier ». Un aperçu indique l'état de chaque ligne : à importer, date déjà prévue (ignorée) ou erreur avec son motif.</li>
+        <li><b>Corrige les erreurs</b> directement dans le texte et vérifie à nouveau : l'import est bloqué tant qu'il reste une erreur.</li>
+        <li><b>Importe.</b> Toutes les séances sont créées en une seule fois (tout ou rien) dans le plan actif, en type « Prévision » et sans produits.</li>
+        <li><b>Complète chaque séance</b> via « modifier » : produits envisagés, apports complémentaires. Le repère de cible CHO/h selon la durée s'affiche à ce moment-là.</li>
+      </ol>
+      <table class="aide-table" style="margin-top:10px;">
+        <thead><tr><th>Colonne</th><th>Contenu</th></tr></thead>
+        <tbody>
+          <tr><td><code>date</code></td><td><b>Obligatoire.</b> AAAA-MM-JJ, par exemple 2027-01-10.</td></tr>
+          <tr><td><code>semaine</code></td><td>Libellé court, par exemple S1.</td></tr>
+          <tr><td><code>duree_min</code></td><td><b>Obligatoire.</b> Durée en minutes, supérieure à 0.</td></tr>
+          <tr><td><code>cible_cho_g_h</code></td><td>Cible de glucides en g/h. Vide = pas de cible.</td></tr>
+          <tr><td><code>objectif_sodium_mg_h</code></td><td>Objectif de sodium en mg/h. Vide = pas d'objectif.</td></tr>
+          <tr><td><code>conditions</code></td><td>frais, tempere ou chaud. Vide = non précisées.</td></tr>
+          <tr><td><code>notes</code></td><td>Texte libre. Entre guillemets s'il contient un point-virgule.</td></tr>
+        </tbody>
+      </table>
+      <ul class="vigil" style="margin-top:10px;">
+        <li>La première ligne est l'en-tête ; l'ordre des colonnes est libre et les colonnes facultatives peuvent être omises. La virgule décimale est acceptée (45,5).</li>
+        <li>Une date qui a déjà une prévision dans le plan actif est ignorée : l'import ne modifie jamais une séance existante. Deux lignes avec la même date dans le fichier sont signalées comme une erreur.</li>
+        <li>Une prévision « à compléter » n'est pas tracée dans le graphique (seule sa cible l'est) et n'entre pas dans la comparaison « Prévu → Réalisé » des apports.</li>
+      </ul>
+    </div>
+
+    <div class="card">
       <h2>Données &amp; export</h2>
       <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil.</p>
       <p>Ta bibliothèque de produits personnels peut aussi être exportée ou importée seule, avec les boutons « Exporter mes produits » et « Importer des produits » de l'onglet Séance. L'import ajoute uniquement les nouveaux produits : les produits déjà présents (même nom et même unité) et les produits de référence sont ignorés, et ta bibliothèque existante n'est pas modifiée.</p>
@@ -699,7 +767,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.16';
+  const APP_VERSION='2.17';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -716,6 +784,9 @@
   function readExtras(){return {cho:numOrNull(document.getElementById('extraChoInput').value),na:numOrNull(document.getElementById('extraNaInput').value),caf:numOrNull(document.getElementById('extraCafInput').value)};}
   function setExtras(e){e=e||{};document.getElementById('extraChoInput').value=e.cho!=null?e.cho:'';document.getElementById('extraNaInput').value=e.na!=null?e.na:'';document.getElementById('extraCafInput').value=e.caf!=null?e.caf:'';document.getElementById('extrasBox').open=hasExtras(e);}
   function hasExtras(e){return !!e&&((e.cho||0)>0||(e.na||0)>0||(e.caf||0)>0);}
+  // V2.17 — prévision « à compléter » : aucun produit (quantité > 0) ni apport complémentaire.
+  // Ses apports (0 g) ne sont pas une valeur prévue : on ne les affiche, trace ni compare pas.
+  function isIncompletePlan(s){return !!s&&s.type==='plan'&&!(s.items||[]).some(it=>(Number(it.qty)||0)>0)&&!hasExtras(s.extras);}
   // Texte court : « 30 g CHO · 200 mg sodium · 50 mg caféine » (valeurs non nulles seulement).
   function extrasText(e){if(!hasExtras(e))return '';const t=[];if(e.cho>0)t.push(fmt(e.cho,0)+' g CHO');if(e.na>0)t.push(fmt(e.na,0)+' mg sodium');if(e.caf>0)t.push(fmt(e.caf,0)+' mg caféine');return t.join(' · ');}
   // V2.16 — aide cible CHO/h : repère indicatif selon la durée, sans pré-remplir la cible.
@@ -910,6 +981,7 @@
       :'Consultation d’un plan archivé — les séances, comparaisons et le graphique sont conservés. Pour ajouter ou modifier une séance, sélectionne le plan actif.';
     document.getElementById('appWrap').classList.toggle('archived-view',!isActive);
     document.getElementById('saveBtn').disabled=!isActive;
+    renderImportAvailability();
     // Prevent stale edit modes or open plan settings from remaining editable after switching to an archive.
     if(!isActive){
       if(state.editingSessionId)exitEditSessionMode();
@@ -1242,7 +1314,7 @@
     }
     const today=new Date(); today.setHours(0,0,0,0);
     const upcoming=state.sessions.filter(s=>s.type==='plan'&&s.date).map(s=>Object.assign({},s,{sd:new Date(s.date+'T00:00:00')})).filter(s=>s.sd>=today).sort((a,b)=>a.sd-b.sd);
-    if(upcoming.length){ const s=upcoming[0],days=Math.round((s.sd-today)/86400000),dateFr=s.sd.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}),tgt=s.target_cho_h?' · cible <b>'+s.target_cho_h+' g/h</b>':''; el.innerHTML='<div class="dot"></div><div>Prochaine séance planifiée : '+(s.week?'<b>'+esc(s.week)+'</b> — ':'')+dateFr+' ('+(days===0?'aujourd\'hui':'dans '+days+' j')+')'+tgt+'</div>'; return; }
+    if(upcoming.length){ const s=upcoming[0],days=Math.round((s.sd-today)/86400000),dateFr=s.sd.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}),tgt=s.target_cho_h?' · cible <b>'+s.target_cho_h+' g/h</b>':''; el.innerHTML='<div class="dot"></div><div>Prochaine séance planifiée : '+(s.week?'<b>'+esc(s.week)+'</b> — ':'')+dateFr+' ('+(days===0?'aujourd\'hui':'dans '+days+' j')+')'+tgt+(isIncompletePlan(s)?'<span class="todo-chip">à compléter</span>':'')+'</div>'; return; }
     if(state.settings.raceDate){ const d=new Date(state.settings.raceDate+'T00:00:00'),days=Math.round((d-today)/86400000); if(days>=0){el.innerHTML='<div class="dot"></div><div>Aucune séance planifiée à venir. Ta course est dans <b>'+days+' j</b>.</div>';return;} }
     el.innerHTML='<div class="dot"></div><div>Aucune séance planifiée à venir — ajoutes-en une dans l\'onglet Séance.</div>';
   }
@@ -1418,6 +1490,8 @@
 
   // ---------------- SESSION LISTS ----------------
   function comparisonHTML(planSession,realiseSession){
+    // V2.17 — prévision sans produit (souvent importée) : rien n'était planifié, un écart « 0 → X » serait trompeur.
+    if(isIncompletePlan(planSession))return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div><div class="cmp-row"><span class="cmp-name">La prévision ne comportait ni produit ni apport complémentaire : pas de comparaison des apports.</span></div>'+(planSession.duration_min!==realiseSession.duration_min?'<div class="cmp-row"><span class="cmp-name">Durée</span><span class="cmp-vals">'+fmtClock(planSession.duration_min)+' → '+fmtClock(realiseSession.duration_min)+'</span></div>':'')+'</div>';
     const planMap={},realMap={};(planSession.items||[]).forEach(it=>{planMap[it.name]=(planMap[it.name]||0)+it.qty;});(realiseSession.items||[]).forEach(it=>{realMap[it.name]=(realMap[it.name]||0)+it.qty;});const names=Array.from(new Set(Object.keys(planMap).concat(Object.keys(realMap))));const rows=names.map(name=>{const p=planMap[name]||0,r=realMap[name]||0,diff=r-p,diffTxt=diff===0?'':(diff>0?' <span style="color:var(--good)">(+': ' <span style="color:var(--bad)">(−')+fmt(Math.abs(diff),1)+')</span>';return '<div class="cmp-row"><span class="cmp-name">'+esc(name)+'</span><span class="cmp-vals">'+fmt(p,1)+' → '+fmt(r,1)+diffTxt+'</span></div>';}).join('')+((hasExtras(planSession.extras)||hasExtras(realiseSession.extras))?'<div class="cmp-row"><span class="cmp-name">Apports complémentaires</span><span class="cmp-vals">'+(extrasText(planSession.extras)||'—')+' → '+(extrasText(realiseSession.extras)||'—')+'</span></div>':'');const choDiff=realiseSession.total_cho-planSession.total_cho,choDiffTxt=choDiff===0?'':(choDiff>0?' <span style="color:var(--good)">(+':' <span style="color:var(--bad)">(−')+fmt(Math.abs(choDiff),0)+'g)</span>';return '<div class="cmp-block"><div class="cmp-title">Prévu → Réalisé</div>'+rows+'<div class="cmp-row cmp-total"><span class="cmp-name">Total CHO</span><span class="cmp-vals">'+fmt(planSession.total_cho,0)+'g → '+fmt(realiseSession.total_cho,0)+'g'+choDiffTxt+'</span></div>'+cmpExtraRows(planSession,realiseSession)+'</div>';
   }
   // Lignes sodium/h et caféine : écart affiché sans couleur, car plus n'est pas forcément mieux.
@@ -1432,7 +1506,11 @@
   function sessionRowHTML(s){
     const hours=(s.duration_min||0)/60,choH=hours>0?s.total_cho/hours:0,naH=hours>0?s.total_na/hours:0,pct=s.target_cho_h?(choH/s.target_cho_h*100):null;let barColor='var(--text-dimmer)';if(pct!=null){if(pct>=95&&pct<=115)barColor='var(--good)';else if((pct>=80&&pct<95)||(pct>115&&pct<=140))barColor='var(--warn)';else barColor='var(--bad)';}const barWidth=pct!=null?Math.max(3,Math.min(100,pct)):Math.min(100,choH/90*100),dateFr=s.date?new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):'Sans date',itemsTxt=(s.items||[]).map(it=>fmt(it.qty,1)+'× '+esc(it.name)).concat(hasExtras(s.extras)?['+ ravitos : '+esc(extrasText(s.extras))]:[]).join(' · '),durTxt=fmtHM(s.duration_min),linkedRealise=s.type==='plan'?state.sessions.find(x=>x.linkedPlanId===s.id):null,linkedPlan=(s.type==='realise'&&s.linkedPlanId)?state.sessions.find(x=>x.id===s.linkedPlanId):null;
     const canEdit=!!state.activePlan&&state.selectedPlanId===state.activePlan.id;
-    return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+(s.conditions&&COND_LABEL[s.conditions]?'<span class="cond-chip">'+COND_EMOJI[s.conditions]+' '+COND_LABEL[s.conditions]+'</span>':'')+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+'<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+(s.target_na_h?'<span>Obj. Na <b style="color:'+zoneCss(naZone(naH/s.target_na_h*100))+'">'+fmt(naH/s.target_na_h*100,0)+'%</b></span>':'')+'</div>'+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button><button class="btn ghost small" data-hai="'+s.id+'" title="Résumé Markdown à coller dans Claude, ChatGPT…">🤖 Copier pour l\'IA</button></div>':'')+'</div>';
+    // V2.17 — prévision sans produit : pas de barre ni de « 0 g/h », seulement les cibles prévues.
+    const incomplete=isIncompletePlan(s),todoChip=incomplete&&!linkedRealise?'<span class="todo-chip">à compléter</span>':'';
+    const todoTargets=(s.target_cho_h?'<span>Cible CHO <b>'+fmt(s.target_cho_h,1)+' g/h</b></span>':'')+(s.target_na_h?'<span>Obj. Na <b>'+fmt(s.target_na_h,0)+' mg/h</b></span>':'');
+    const todoHTML='<div class="hist-todo">'+(linkedRealise?'Prévision sans produits.':'Aucun produit prévu'+(canEdit?' : ouvre la séance via « modifier » pour les ajouter.':'.'))+'</div>'+(todoTargets?'<div class="hist-figs">'+todoTargets+'</div>':'');
+    return '<div class="hist-row">'+(canEdit?'<div class="hist-row-actions"><button class="hist-action" data-hedit="'+s.id+'">modifier</button><button class="hist-action hist-del" data-hid="'+s.id+'">supprimer</button></div>':'')+'<div class="hist-top"><div><div class="hist-date">'+(s.week?'<span class="week-chip">'+esc(s.week)+'</span>':'')+dateFr+' · '+durTxt+(s.conditions&&COND_LABEL[s.conditions]?'<span class="cond-chip">'+COND_EMOJI[s.conditions]+' '+COND_LABEL[s.conditions]+'</span>':'')+todoChip+'</div></div><div class="hist-tag '+(s.type==='plan'?'plan':'realise')+'">'+(s.type==='plan'?'Prévision':'Réalisé')+'</div></div>'+(linkedRealise?'<div class="hist-linked">✓ convertie en séance réalisée</div>':'')+(incomplete?todoHTML:('<div class="hist-bar-track"><div class="hist-bar-fill" style="width:'+barWidth+'%;background:'+barColor+';"></div></div><div class="hist-figs"><span>CHO/h <b>'+fmt(choH,1)+'g</b></span><span>Na/h <b>'+fmt(naH,0)+'mg</b></span>'+(pct!=null?'<span>Cible <b>'+fmt(pct,0)+'%</b></span>':'')+(s.target_na_h?'<span>Obj. Na <b style="color:'+zoneCss(naZone(naH/s.target_na_h*100))+'">'+fmt(naH/s.target_na_h*100,0)+'%</b></span>':'')+'</div>'))+(itemsTxt?'<div class="hist-items">'+itemsTxt+'</div>':'')+(s.notes?'<div class="hist-items" style="font-style:italic;">"'+esc(s.notes)+'"</div>':'')+(linkedPlan?comparisonHTML(linkedPlan,s):'')+(s.type==='realise'?'<div class="hist-copy-row"><button class="btn ghost small" data-hcopy="'+s.id+'">📋 Copier pour Strava</button><button class="btn ghost small" data-hai="'+s.id+'" title="Résumé Markdown à coller dans Claude, ChatGPT…">🤖 Copier pour l\'IA</button></div>':'')+'</div>';
   }
   function categoryEmoji(cat){if(cat==='Hydratation')return '💧';if(cat==='Électrolytes')return '🧂';if(cat==='Gels')return '🍯';if(cat==='Gommes')return '🍬';if(cat==='Barres')return '🍫';if(cat==='Compotes')return '🍎';return '🔹';}
   function itemEmoji(it){return categoryEmoji(it.cat);}
@@ -1471,7 +1549,10 @@
     if(hasExtras(s.extras))L.push('- Apports complémentaires (ravitos, hors produits, estimés par l\'utilisateur) : '+extrasText(s.extras));
     L.push('');
     const planned=s.linkedPlanId?state.sessions.find(x=>x.id===s.linkedPlanId):null;
-    if(planned){
+    if(planned&&isIncompletePlan(planned)){
+      L.push('## Prévu → réalisé','','- Durée prévue : '+fmtClock(planned.duration_min)+' · réalisée : '+fmtClock(s.duration_min));
+      L.push('- La prévision ne comportait ni produit ni apport complémentaire : pas de comparaison des apports.','');
+    }else if(planned){
       L.push('## Prévu → réalisé','','| Produit | Prévu | Réalisé |','|---|---|---|');
       L.push('| **Durée** | '+fmtClock(planned.duration_min)+' | '+fmtClock(s.duration_min)+' |');
       const pm={},rm={};(planned.items||[]).forEach(it=>{pm[it.name]=(pm[it.name]||0)+it.qty;});(s.items||[]).forEach(it=>{rm[it.name]=(rm[it.name]||0)+it.qty;});
@@ -1558,7 +1639,8 @@
       const ts=new Date(s.date+'T00:00:00').getTime();
       const dateFr=new Date(s.date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'});
       const isLinkedRealise=s.type==='realise'&&s.linkedPlanId&&planIds.has(s.linkedPlanId);
-      return {s,choH,target,pct,label:s.week||'',dateFr,ts,isLinkedRealise};
+      // V2.17 — prévision à compléter : sa cible reste sur la ligne pointillée, mais pas de point à 0.
+      return {s,choH,target,pct,label:s.week||'',dateFr,ts,isLinkedRealise,incomplete:isIncompletePlan(s)};
     }).sort((a,b)=>a.ts-b.ts || (a.s.type==='plan'? -1 : 1));
     return {data,plannedCount:plans.length,linkedRealisedCount:linkedRealises.length};
   }
@@ -1593,7 +1675,7 @@
     const W=640,H=340,ML=44,MR=16,MT=36,MB=42,PW=W-ML-MR,PH=H-MT-MB;
     const isNa=state.chartMetric==='na',unit=isNa?'mg/h':'g/h',lineCol=isNa?CHART_COLORS.na:CHART_COLORS.cho,targetCol=isNa?CHART_COLORS.cho:CHART_COLORS.na;
     const allVals=[isNa?100:10];
-    data.forEach(d=>{allVals.push(d.choH);if(d.target)allVals.push(d.target);});
+    data.forEach(d=>{if(!d.incomplete)allVals.push(d.choH);if(d.target)allVals.push(d.target);});
     const maxV=(isNa?niceMaxNa:niceMax)(Math.max.apply(null,allVals));
     const minTs=data[0].ts,maxTs=data[data.length-1].ts,span=maxTs-minTs;
     const xAt=ts=>span>0?ML+PW*(ts-minTs)/span:ML+PW/2;
@@ -1623,6 +1705,7 @@
       return a.ts-b.ts;
     });
     orderedPoints.forEach(d=>{
+      if(d.incomplete)return;
       const x=xAt(d.ts),y=yAt(d.choH),col=isNa?chartZoneColor(naZone(d.pct)):execColor(d.pct),isPlan=d.s.type==='plan';
       const tip=(d.label?esc(d.label)+' — ':'')+esc(d.dateFr)+' : '+fmt(d.choH,isNa?0:1)+unit+(d.target?' ('+fmt(d.pct,0)+'% '+(isNa?'de l\'objectif ':'de la cible ')+d.target+unit+')':'');
       pointsSvg+='<circle cx="'+x+'" cy="'+y+'" r="5" fill="'+(isPlan?CHART_COLORS.bg:col)+'" stroke="'+col+'" stroke-width="2.2"><title>'+tip+'</title></circle>';
@@ -1644,7 +1727,8 @@
     renderRegularityStats(linkedRealisedWithTarget,avgPct,isNa);
     const plannedLabel=chart.plannedCount===1?'1 séance planifiée':chart.plannedCount+' séances planifiées';
     const realisedLabel=chart.linkedRealisedCount===1?'1 réalisée liée':chart.linkedRealisedCount+' réalisées liées';
-    statsEl.innerHTML=plannedLabel+' · '+realisedLabel+(isNa&&!linkedRealisedWithTarget.length?' · aucun objectif sodium sur les séances réalisées liées':'')+(undated>0?' · '+undated+' séance(s) sans date non affichée(s)':'');
+    const todoCount=data.filter(d=>d.incomplete).length;
+    statsEl.innerHTML=plannedLabel+' · '+realisedLabel+(todoCount?' · '+todoCount+' prévision(s) à compléter (cible seule, sans point)':'')+(isNa&&!linkedRealisedWithTarget.length?' · aucun objectif sodium sur les séances réalisées liées':'')+(undated>0?' · '+undated+' séance(s) sans date non affichée(s)':'');
   }
   function exportSvgAsPng(svgEl,filename){const serializer=new XMLSerializer(),svgStr=serializer.serializeToString(svgEl),svgBlob=new Blob([svgStr],{type:'image/svg+xml;charset=utf-8'}),url=URL.createObjectURL(svgBlob),img=new Image();img.onload=function(){const scale=2,vb=svgEl.viewBox.baseVal,w=(vb&&vb.width)?vb.width:640,h=(vb&&vb.height)?vb.height:340,canvas=document.createElement('canvas');canvas.width=w*scale;canvas.height=h*scale;const ctx=canvas.getContext('2d');ctx.fillStyle=CHART_COLORS.bg;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);URL.revokeObjectURL(url);canvas.toBlob(function(blob){if(!blob){alert('Export impossible.');return;}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();document.body.removeChild(a);},'image/png');};img.onerror=function(){alert('Export impossible : le navigateur a bloqué la conversion du graphique en image.');};img.src=url;}
   document.getElementById('exportChartBtn').addEventListener('click',()=>{const svgEl=document.getElementById('progressChartSvg');if(!svgEl)return;exportSvgAsPng(svgEl,'suivi-ravito-graphique-'+(state.chartMetric==='na'?'sodium-':'cho-')+new Date().toISOString().slice(0,10)+'.png');});
@@ -1754,6 +1838,215 @@
     reader.readAsText(file);
   });
 
+  // ---------------- IMPORT CSV DE SÉANCES PRÉVUES (V2.17) ----------------
+  // Crée en une fois les prévisions d'un plan, dans le plan actif, sans produits. Règles :
+  // aperçu obligatoire, import bloqué s'il reste une erreur, dates déjà prévues ignorées,
+  // aucune séance existante modifiée, insertion en un seul appel (tout ou rien).
+  const IMPORT_COLS=['date','semaine','duree_min','cible_cho_g_h','objectif_sodium_mg_h','conditions','notes'];
+  const IMPORT_MAX_ROWS=200,IMPORT_MAX_FILE=200*1024;
+  let importPreview=null,importBusy=false; // importPreview = {text,planId,okCount} : ce qui a été vérifié
+
+  // Découpe un texte CSV (séparateur « ; ») : guillemets ("" = guillemet), « ; » et retours à la
+  // ligne entre guillemets, fins de ligne Windows. Chaque enregistrement garde sa ligne de départ.
+  function parseCsv(text){
+    const s=String(text||'').replace(/^﻿/,''),records=[];
+    let field='',row=[],inQuotes=false,line=1,rowLine=1;
+    const endRow=()=>{row.push(field);records.push({line:rowLine,cells:row,unclosed:false});row=[];field='';line++;rowLine=line;};
+    for(let i=0;i<s.length;i++){
+      const c=s[i];
+      if(inQuotes){
+        if(c==='"'){if(s[i+1]==='"'){field+='"';i++;}else inQuotes=false;}
+        else{if(c==='\n'||(c==='\r'&&s[i+1]!=='\n'))line++;field+=c;}
+      }else if(c==='"'&&field.trim()===''){field='';inQuotes=true;}
+      else if(c===';'){row.push(field);field='';}
+      else if(c==='\r'){if(s[i+1]!=='\n')endRow();}
+      else if(c==='\n')endRow();
+      else field+=c;
+    }
+    if(inQuotes){row.push(field);records.push({line:rowLine,cells:row,unclosed:true});}
+    else if(field!==''||row.length){row.push(field);records.push({line:rowLine,cells:row,unclosed:false});}
+    return records;
+  }
+  // Nombre facultatif : vide = null ; virgule décimale et espaces acceptés.
+  function parseImportNumber(raw,label,max,errs){
+    const t=String(raw).replace(/[\s  ]/g,'').replace(',','.');
+    if(t==='')return null;
+    if(!/^[-+]?\d+(\.\d+)?$/.test(t)){errs.push(label+' : « '+raw+' » n\'est pas un nombre');return null;}
+    const n=Number(t);
+    if(n<0){errs.push(label+' : valeur négative');return null;}
+    if(n>max){errs.push(label+' : '+fmt(n,1)+' dépasse le maximum ('+max+')');return null;}
+    return n;
+  }
+  function isValidIsoDate(t){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return false;
+    const [y,m,d]=t.split('-').map(Number),dt=new Date(Date.UTC(y,m-1,d));
+    return dt.getUTCFullYear()===y&&dt.getUTCMonth()===m-1&&dt.getUTCDate()===d;
+  }
+  function analyseImport(text){
+    const res={rows:[],global:[]};
+    const records=parseCsv(text).filter(r=>r.unclosed||r.cells.some(c=>c.trim()!==''));
+    if(!records.length){res.global.push('Colle le contenu CSV ou choisis un fichier.');return res;}
+    const head=records[0],names=head.cells.map(c=>c.trim().toLowerCase());
+    if(names.length===1&&names[0].indexOf(',')!==-1){res.global.push('En-tête : le séparateur attendu est le point-virgule « ; », pas la virgule.');return res;}
+    const idx={},unknown=[],twice=[];
+    names.forEach((n,i)=>{if(!n)return;if(IMPORT_COLS.indexOf(n)===-1)unknown.push('« '+n+' »');else if(n in idx)twice.push('« '+n+' »');else idx[n]=i;});
+    if(unknown.length)res.global.push('En-tête : colonne(s) inconnue(s) '+unknown.join(', ')+'. Colonnes possibles : '+IMPORT_COLS.join(';'));
+    if(twice.length)res.global.push('En-tête : colonne(s) en double '+twice.join(', ')+'.');
+    ['date','duree_min'].forEach(n=>{if(!(n in idx))res.global.push('En-tête : colonne obligatoire « '+n+' » absente.');});
+    if(res.global.length)return res;
+    const data=records.slice(1);
+    if(!data.length){res.global.push('Aucune séance sous la ligne d\'en-tête.');return res;}
+    if(data.length>IMPORT_MAX_ROWS){res.global.push(data.length+' lignes : '+IMPORT_MAX_ROWS+' séances au maximum par import. Découpe le fichier.');return res;}
+    const existing=new Set(state.sessions.filter(s=>s.type==='plan'&&s.date).map(s=>s.date)),firstLine={};
+    data.forEach(r=>{
+      const errs=[],get=n=>idx[n]==null?'':String(r.cells[idx[n]]==null?'':r.cells[idx[n]]).trim();
+      if(r.unclosed)errs.push('guillemet non fermé');
+      if(r.cells.length>names.length)errs.push(r.cells.length+' colonnes au lieu de '+names.length+' : mets les notes qui contiennent un « ; » entre guillemets');
+      const date=get('date');
+      if(!date)errs.push('date manquante');
+      else if(!/^\d{4}-\d{2}-\d{2}$/.test(date))errs.push('date « '+date+' » : format attendu AAAA-MM-JJ');
+      else if(!isValidIsoDate(date))errs.push('date impossible (« '+date+' »)');
+      else if(date<'2000-01-01'||date>'2100-12-31')errs.push('date hors limites (« '+date+' »)');
+      const durRaw=get('duree_min'),dur=parseImportNumber(durRaw,'duree_min',1440,errs);
+      let duration=null;
+      if(durRaw===''&&!errs.some(e=>e.indexOf('duree_min')===0))errs.push('duree_min manquante');
+      else if(dur!=null){duration=Math.round(dur);if(duration<=0)errs.push('duree_min doit être supérieure à 0');}
+      // 0 = pas de cible / d'objectif, comme dans le formulaire.
+      const cho=parseImportNumber(get('cible_cho_g_h'),'cible_cho_g_h',200,errs);
+      const na=parseImportNumber(get('objectif_sodium_mg_h'),'objectif_sodium_mg_h',3000,errs);
+      const week=get('semaine');if(week.length>30)errs.push('semaine : 30 caractères au maximum');
+      const condRaw=get('conditions'),condKey=condRaw.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+      if(condRaw&&!Object.prototype.hasOwnProperty.call(COND_COEF,condKey))errs.push('conditions « '+condRaw+' » : frais, tempere ou chaud');
+      const notes=get('notes');if(notes.length>2000)errs.push('notes : 2 000 caractères au maximum');
+      const row={line:r.line,raw:{date,week,dur:durRaw,cho:get('cible_cho_g_h'),na:get('objectif_sodium_mg_h'),cond:condRaw,notes},errs,status:'ok',payload:null};
+      if(errs.length)row.status='error';
+      else if(existing.has(date))row.status='dup';
+      else if(firstLine[date]){row.status='error';errs.push('même date que la ligne '+firstLine[date]);}
+      else{
+        firstLine[date]=r.line;
+        row.payload={session_date:date,duration_minutes:duration,target_cho_per_hour:cho>0?cho:null,target_sodium_per_hour:na>0?Math.round(na):null,conditions:condRaw?condKey:null,week:week||null,notes};
+      }
+      res.rows.push(row);
+    });
+    return res;
+  }
+  function importCounts(res){const c={ok:0,dup:0,error:0};res.rows.forEach(r=>c[r.status]++);return c;}
+  function renderImportPreview(res){
+    const el=document.getElementById('importPreview');
+    if(!res){el.innerHTML='';return;}
+    if(res.global.length){el.innerHTML='<ul class="import-errors">'+res.global.map(m=>'<li>'+esc(m)+'</li>').join('')+'</ul>';return;}
+    const c=importCounts(res),n=res.rows.length,plural=(k,one,many)=>k+' '+(k>1?many:one);
+    let html='<div class="import-summary"><b>'+plural(n,'ligne','lignes')+'</b> : '+plural(c.ok,'à importer','à importer')+(c.dup?' · '+plural(c.dup,'date déjà prévue (ignorée)','dates déjà prévues (ignorées)'):'')+(c.error?' · <span class="st-error">'+plural(c.error,'erreur','erreurs')+'</span>':'')+'</div>';
+    html+='<div class="import-table-wrap"><table class="aide-table import-table"><thead><tr><th>L.</th><th>Date</th><th>Sem.</th><th>Durée</th><th>CHO</th><th>Na</th><th>Cond.</th><th>Notes</th><th>État</th></tr></thead><tbody>';
+    res.rows.forEach(r=>{
+      const p=r.payload,dateTxt=p?new Date(p.session_date+'T00:00:00').toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}):r.raw.date;
+      const durTxt=p?fmtHM(p.duration_minutes):r.raw.dur,choTxt=p?(p.target_cho_per_hour!=null?fmt(p.target_cho_per_hour,1):'—'):r.raw.cho,naTxt=p?(p.target_sodium_per_hour!=null?fmt(p.target_sodium_per_hour,0):'—'):r.raw.na;
+      const condTxt=p?(p.conditions?COND_EMOJI[p.conditions]+' '+COND_LABEL[p.conditions]:'—'):r.raw.cond;
+      const state_=r.status==='ok'?'<span class="st-ok">✓ à importer</span>':(r.status==='dup'?'<span class="st-dup">⚠ déjà une prévision à cette date (ignorée)</span>':'<span class="st-error">✗ '+esc(r.errs.join(' ; '))+'</span>');
+      html+='<tr><td class="num">'+r.line+'</td><td class="num">'+esc(dateTxt)+'</td><td>'+esc(r.raw.week)+'</td><td class="num">'+esc(durTxt)+'</td><td class="num">'+esc(choTxt)+'</td><td class="num">'+esc(naTxt)+'</td><td>'+esc(condTxt)+'</td><td class="notes" title="'+esc(r.raw.notes)+'">'+esc(r.raw.notes)+'</td><td>'+state_+'</td></tr>';
+    });
+    html+='</tbody></table></div>';
+    if(c.error)html+='<div class="hint st-error" style="margin-top:8px;">Corrige les erreurs dans le texte ci-dessus, puis clique à nouveau sur « Vérifier ». Aucune séance n\'est importée tant qu\'il reste une erreur.</div>';
+    else if(!c.ok)html+='<div class="hint" style="margin-top:8px;">Rien à importer : toutes les dates ont déjà une prévision dans ce plan.</div>';
+    const runLabel=c.error?'Import bloqué : '+plural(c.error,'erreur à corriger','erreurs à corriger'):(c.ok?'Importer '+plural(c.ok,'séance','séances'):'Rien à importer');
+    html+='<div class="actions" style="margin-top:10px;"><button class="btn" type="button" data-import-run'+(c.error||!c.ok?' disabled':'')+'>'+runLabel+'</button><button class="btn ghost" type="button" data-import-cancel>Annuler</button></div>';
+    el.innerHTML=html;
+  }
+  function checkImport(){
+    if(importBusy)return;
+    document.getElementById('importResult').textContent='';
+    const text=document.getElementById('importText').value,res=analyseImport(text);
+    importPreview=res.global.length?null:{text,planId:state.selectedPlanId,okCount:importCounts(res).ok};
+    renderImportPreview(res);
+  }
+  function clearImportPreview(){importPreview=null;renderImportPreview(null);}
+  function renderImportAvailability(){
+    const box=document.getElementById('importBox');if(!box)return;
+    const active=isSelectedPlanActive();
+    box.style.display=active?'':'none';
+    if(!active){box.open=false;clearImportPreview();document.getElementById('importResult').textContent='';}
+    else if(importPreview&&importPreview.planId!==state.selectedPlanId)clearImportPreview();
+  }
+  async function runImport(btn){
+    if(importBusy)return;
+    if(!isSelectedPlanActive()){alert('Un plan archivé est consultable uniquement. Sélectionne le plan actif.');return;}
+    const text=document.getElementById('importText').value;
+    if(!importPreview||importPreview.text!==text||importPreview.planId!==state.selectedPlanId){clearImportPreview();alert('Le texte a changé depuis la vérification : clique à nouveau sur « Vérifier ».');return;}
+    // Nouvelle vérification contre les séances actuelles (une prévision a pu être ajoutée entre-temps).
+    const res=analyseImport(text),c=importCounts(res);
+    if(res.global.length||c.error||!c.ok||c.ok!==importPreview.okCount){checkImport();alert('La vérification a changé depuis l\'aperçu : relis-le avant d\'importer.');return;}
+    const planId=state.selectedPlanId,plan=state.plans.find(p=>p.id===planId);
+    const payload=res.rows.filter(r=>r.status==='ok').map(r=>Object.assign({
+      user_id:state.user.id,plan_id:planId,type:'plan',status:'planned',linked_plan_id:null,
+      actual_cho_per_hour:null,actual_sodium_per_hour:null,actual_caffeine_per_hour:null,
+      extra_cho_g:null,extra_sodium_mg:null,extra_caffeine_mg:null
+    },r.payload));
+    importBusy=true;btn.disabled=true;btn.textContent='Import en cours…';
+    document.getElementById('importCheckBtn').disabled=true;
+    let inserted=0;
+    try{
+      // Un seul appel : PostgREST insère toutes les lignes dans une même transaction (tout ou rien).
+      const {data,error}=await supabaseClient.from('sessions').insert(payload).select('id');
+      if(error)throw error;
+      inserted=(data||[]).length;
+    }catch(err){
+      console.error(err);importBusy=false;document.getElementById('importCheckBtn').disabled=false;
+      renderImportPreview(res);
+      alert('Import impossible : '+err.message+'\nSi le serveur a refusé la demande, aucune séance n\'a été ajoutée (import en tout ou rien). En cas de coupure réseau, recharge la page et regarde la liste avant de réessayer.');
+      return;
+    }
+    importBusy=false;document.getElementById('importCheckBtn').disabled=false;
+    document.getElementById('importText').value='';clearImportPreview();
+    document.getElementById('importBox').open=false;
+    document.getElementById('importResult').textContent='✓ '+inserted+' séance(s) ajoutée(s) au plan « '+(plan&&(plan.name||plan.race_name)||'actif')+' ». Complète-les avec leurs produits via « modifier ».';
+    try{await loadSessionsFromSupabase();renderNextBanner();renderPlanList();renderHistList();renderChart();}
+    catch(err){console.error(err);alert('Les séances sont importées, mais l\'affichage n\'a pas pu être actualisé : '+err.message+'\nRecharge la page.');}
+  }
+  function importTemplateText(){
+    return ['Prépare mes séances prévues au format CSV pour l\'application Suivi Ravito (suivi des apports en glucides et en sodium à l\'entraînement).','',
+      'Format attendu :',
+      '- Séparateur : point-virgule (;). Première ligne : exactement l\'en-tête de l\'exemple ci-dessous.',
+      '- Une ligne par séance, une seule séance par date.',
+      '- date : AAAA-MM-JJ (obligatoire).',
+      '- semaine : libellé court, par exemple S1 (facultatif).',
+      '- duree_min : durée en minutes, nombre entier supérieur à 0 (obligatoire).',
+      '- cible_cho_g_h : cible de glucides en g par heure (facultatif, laisser vide si aucune).',
+      '- objectif_sodium_mg_h : objectif de sodium en mg par heure (facultatif, laisser vide si aucun).',
+      '- conditions : frais, tempere ou chaud, sans accent (facultatif).',
+      '- notes : texte libre (facultatif) ; entre guillemets s\'il contient un point-virgule.',
+      '- Réponds uniquement avec le CSV, dans un bloc de code, sans commentaire avant ou après.','',
+      'Exemple :','',
+      'date;semaine;duree_min;cible_cho_g_h;objectif_sodium_mg_h;conditions;notes',
+      '2027-01-10;S1;90;40;;tempere;Sortie longue facile',
+      '2027-01-17;S2;105;45;400;frais;"SL avec 3 x 10 min allure marathon; gel avant chaque bloc"',
+      '2027-01-24;S3;60;;;;Récupération, sans apport','',
+      'Mon plan : [décris ici ta course et sa date, le nombre de semaines, les jours et durées des sorties longues, la cible CHO/h de départ et d\'arrivée…]'
+    ].join('\n');
+  }
+  document.getElementById('importTemplateBtn').addEventListener('click',e=>copyWithFeedback(e.currentTarget,importTemplateText()));
+  document.getElementById('importCheckBtn').addEventListener('click',checkImport);
+  // Toute modification du texte invalide l'aperçu : on n'importe que ce qui a été vérifié.
+  document.getElementById('importText').addEventListener('input',()=>{if(importPreview||document.getElementById('importPreview').innerHTML)clearImportPreview();});
+  document.getElementById('importPreview').addEventListener('click',e=>{
+    const run=e.target.closest('[data-import-run]');if(run){runImport(run);return;}
+    if(e.target.closest('[data-import-cancel]')){document.getElementById('importText').value='';clearImportPreview();}
+  });
+  document.getElementById('importFileBtn').addEventListener('click',()=>document.getElementById('importFile').click());
+  document.getElementById('importFile').addEventListener('change',e=>{
+    const input=e.target,file=input.files[0];if(!file)return;
+    if(file.size>IMPORT_MAX_FILE){alert('Fichier trop volumineux (200 Ko au maximum).');input.value='';return;}
+    const fill=text=>{document.getElementById('importText').value=text;input.value='';checkImport();};
+    const reader=new FileReader();
+    reader.onload=evt=>{
+      const text=String(evt.target.result||'');
+      // Un CSV enregistré par Excel est souvent en Windows-1252 : caractères illisibles en UTF-8.
+      if(text.indexOf('�')===-1){fill(text);return;}
+      const r2=new FileReader();r2.onload=ev2=>fill(String(ev2.target.result||''));r2.onerror=()=>fill(text);r2.readAsText(file,'windows-1252');
+    };
+    reader.onerror=()=>{alert('Impossible de lire ce fichier.');input.value='';};
+    reader.readAsText(file,'UTF-8');
+  });
+
   // ---------------- PLAN EVENTS ----------------
   document.getElementById('planSelector').addEventListener('change',async e=>{try{await selectPlan(e.target.value);}catch(err){alert('Impossible de charger ce plan : '+err.message);}});
   document.getElementById('newPlanBtn').addEventListener('click',createNextPlan);
@@ -1779,5 +2072,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.16 -->
+<!-- Suivi Ravito v2.17 -->
 </html>
