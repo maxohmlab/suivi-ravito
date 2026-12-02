@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.17 — import CSV de séances prévues, séances « à compléter ». Base : V2.16. Aucune nouvelle migration (sql/004_extras.sql toujours requise). -->
+  <!-- Suivi Ravito V2.18 — mot de passe oublié (réinitialisation par e-mail). Base : V2.17. Aucune nouvelle migration (sql/004_extras.sql toujours requise). -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.17 MaxOhmLab</title>
+<title>Suivi Ravito — v2.18 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -311,6 +311,11 @@
   .auth-actions .btn{flex:1;min-width:150px;}
   .auth-message{font-size:12.5px;color:var(--text-dim);margin-top:10px;min-height:18px;}
   .auth-message.error{color:var(--bad);}
+  .auth-message.ok{color:var(--good);}
+  .auth-link{background:none;border:none;padding:0;margin-top:12px;color:var(--text-dim);font-size:12.5px;font-family:'Inter';text-decoration:underline;cursor:pointer;}
+  .auth-link:hover{color:var(--cho);}
+  .auth-link:disabled{opacity:.5;cursor:not-allowed;text-decoration:none;}
+  #authGate .btn:disabled{opacity:.55;cursor:not-allowed;}
   .user-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);font-size:12px;color:var(--text-dim);}
   .user-bar b{color:var(--text);}
   .prod-ref{font-size:9.5px;color:var(--text-dimmer);margin-left:5px;text-transform:uppercase;letter-spacing:.04em;}
@@ -328,19 +333,36 @@
 <div id="authGate">
   <div class="auth-card">
     <h2>Bienvenue sur Suivi Ravito</h2>
-    <p class="auth-intro">Ton ravitaillement se prépare à l’entraînement.</p>
-    <p>Planifie, teste et suis tes apports en glucides, sodium et caféine lors de tes sorties longues et de tes courses.</p>
-    <p>Crée ton compte ou connecte-toi pour retrouver tes produits, tes séances et ta progression depuis n'importe quel appareil.</p>
-    <div class="auth-fields">
-      <input type="text" id="authName" placeholder="Nom affiché (optionnel)" autocomplete="name">
-      <input type="email" id="authEmail" placeholder="Email" autocomplete="email">
-      <input type="password" id="authPassword" placeholder="Mot de passe" autocomplete="current-password">
+    <div id="loginPanel">
+      <p class="auth-intro">Ton ravitaillement se prépare à l’entraînement.</p>
+      <p>Planifie, teste et suis tes apports en glucides, sodium et caféine lors de tes sorties longues et de tes courses.</p>
+      <p>Crée ton compte ou connecte-toi pour retrouver tes produits, tes séances et ta progression depuis n'importe quel appareil.</p>
+      <div class="auth-fields">
+        <input type="text" id="authName" placeholder="Nom affiché (optionnel)" autocomplete="name">
+        <input type="email" id="authEmail" placeholder="Email" autocomplete="email">
+        <input type="password" id="authPassword" placeholder="Mot de passe" autocomplete="current-password">
+      </div>
+      <div class="auth-actions">
+        <button class="btn" id="authLoginBtn" type="button">Se connecter</button>
+        <button class="btn ghost" id="authSignupBtn" type="button">Créer un compte</button>
+      </div>
+      <button class="auth-link" id="authForgotBtn" type="button">Mot de passe oublié ?</button>
+      <div class="auth-message" id="authMessage" role="status" aria-live="polite"></div>
     </div>
-    <div class="auth-actions">
-      <button class="btn" id="authLoginBtn" type="button">Se connecter</button>
-      <button class="btn ghost" id="authSignupBtn" type="button">Créer un compte</button>
+    <!-- V2.18 — affiché à la place de l'application au retour par le lien de réinitialisation -->
+    <div id="recoveryPanel" class="auth-hidden">
+      <p class="auth-intro">Choisis un nouveau mot de passe</p>
+      <p id="recoveryAccount"></p>
+      <div class="auth-fields">
+        <input type="password" id="recoveryPassword" placeholder="Nouveau mot de passe (6 caractères minimum)" autocomplete="new-password" minlength="6">
+        <input type="password" id="recoveryConfirm" placeholder="Confirme le nouveau mot de passe" autocomplete="new-password" minlength="6">
+      </div>
+      <div class="auth-actions">
+        <button class="btn" id="recoverySaveBtn" type="button">Enregistrer le mot de passe</button>
+        <button class="btn ghost" id="recoveryCancelBtn" type="button">Annuler</button>
+      </div>
+      <div class="auth-message" id="recoveryMessage" role="status" aria-live="polite"></div>
     </div>
-    <div class="auth-message" id="authMessage"></div>
   </div>
   <div class="auth-footer">
     <div class="footer-name">Run Un Max</div>
@@ -727,6 +749,7 @@
     <div class="card">
       <h2>Données &amp; export</h2>
       <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil.</p>
+      <p><b>Mot de passe oublié :</b> sur l'écran de connexion, saisis ton e-mail puis clique sur « Mot de passe oublié ? ». Tu reçois un e-mail avec un lien (pense à regarder dans les indésirables). Ce lien ne sert qu'une fois et expire au bout d'un moment. Il ouvre Suivi Ravito sur un formulaire où tu choisis ton nouveau mot de passe (6 caractères minimum, à saisir deux fois), puis tu arrives directement dans l'application. Si le lien a expiré, refais simplement une demande.</p>
       <p>Ta bibliothèque de produits personnels peut aussi être exportée ou importée seule, avec les boutons « Exporter mes produits » et « Importer des produits » de l'onglet Séance. L'import ajoute uniquement les nouveaux produits : les produits déjà présents (même nom et même unité) et les produits de référence sont ignorés, et ta bibliothèque existante n'est pas modifiée.</p>
       <p>Le bouton « Copier pour Strava » d'une séance réalisée copie un résumé de tes apports (avec le pourcentage de l'objectif sodium s'il est défini), terminé par un lien vers Suivi Ravito, à coller dans la description de ton activité.</p>
       <p>Le bouton « Copier pour l'IA » copie un résumé détaillé de la séance au format Markdown : contexte du plan, apports et objectifs, produits, comparaison prévu → réalisé, notes et tendance des 5 séances réalisées précédentes. Colle-le dans Claude, ChatGPT ou un autre assistant, avec ta question. Aucune donnée de compte (e-mail, identifiants) n'y figure, mais tes notes oui : relis-les avant de partager.</p>
@@ -755,6 +778,18 @@
   // Remplace uniquement ces deux valeurs par celles de ton projet Supabase.
   const SUPABASE_URL = 'https://xohgibbymketopngucor.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_n2ze0IpjkZjb4wxgh-QfTg_nxv0Bp7G';
+  // V2.18 — retour par un lien d'e-mail Supabase : lu AVANT createClient, qui consomme puis efface
+  // les jetons de l'URL. Lien de réinitialisation valide : #access_token=…&type=recovery.
+  // Lien expiré ou déjà utilisé : #error=access_denied&error_code=otp_expired&error_description=…
+  const AUTH_RETURN=(()=>{
+    const h=new URLSearchParams(window.location.hash.replace(/^#/,'')),q=new URLSearchParams(window.location.search),get=k=>h.get(k)||q.get(k)||null;
+    return {type:get('type'),error:get('error')||get('error_code'),errorCode:get('error_code')};
+  })();
+  const RECOVERY_KEY='suivi-ravito-recovery'; // garde le mode récupération si la page est rechargée
+  function storeRecovery(on){try{if(on)sessionStorage.setItem(RECOVERY_KEY,'1');else sessionStorage.removeItem(RECOVERY_KEY);}catch(e){}}
+  function storedRecovery(){try{return sessionStorage.getItem(RECOVERY_KEY)==='1';}catch(e){return false;}}
+  let recoveryMode=AUTH_RETURN.type==='recovery'||storedRecovery();
+  if(AUTH_RETURN.type==='recovery')storeRecovery(true);
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
   // ---------------- HELPERS ----------------
@@ -767,7 +802,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.17';
+  const APP_VERSION='2.18';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -1063,6 +1098,90 @@
     }
   }
 
+  // ---------------- MOT DE PASSE OUBLIÉ (V2.18) ----------------
+  // 1. Demande : resetPasswordForEmail, message neutre (ne dit pas si un compte existe).
+  // 2. Retour par le lien : Supabase ouvre une session de récupération ; on affiche le formulaire
+  //    « nouveau mot de passe » à la place de l'application, puis auth.updateUser.
+  const RESET_COOLDOWN_S=60; // Supabase refuse une nouvelle demande pour la même adresse avant ~60 s
+  function appRedirectUrl(){return /^https?:$/.test(window.location.protocol)?window.location.origin+window.location.pathname:APP_URL;}
+  function cleanAuthUrl(){try{if(window.location.hash||window.location.search)history.replaceState(null,'',window.location.pathname);}catch(e){}}
+  function setRecoveryMessage(msg,kind){const el=document.getElementById('recoveryMessage');el.textContent=msg||'';el.classList.toggle('error',kind==='error');el.classList.toggle('ok',kind==='ok');}
+  function showLoginPanel(){
+    document.getElementById('recoveryPanel').classList.add('auth-hidden');
+    document.getElementById('loginPanel').classList.remove('auth-hidden');
+  }
+  function showRecoveryPanel(user){
+    document.getElementById('appWrap').classList.add('auth-hidden');
+    document.getElementById('authGate').classList.remove('auth-hidden');
+    document.getElementById('loginPanel').classList.add('auth-hidden');
+    document.getElementById('recoveryPanel').classList.remove('auth-hidden');
+    document.getElementById('recoveryAccount').textContent=user&&user.email?'Compte : '+user.email:'';
+    document.getElementById('recoverySaveBtn').disabled=false;
+    setRecoveryMessage('');
+    document.getElementById('recoveryPassword').focus();
+  }
+  function leaveRecoveryMode(){recoveryMode=false;storeRecovery(false);cleanAuthUrl();}
+  async function sendPasswordReset(){
+    const btn=document.getElementById('authForgotBtn');if(btn.disabled)return;
+    const emailInput=document.getElementById('authEmail'),email=emailInput.value.trim();
+    if(!email){setAuthMessage('Saisis ton adresse e-mail dans le champ « Email », puis clique à nouveau sur « Mot de passe oublié ? ».',true);emailInput.focus();return;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setAuthMessage('Cette adresse e-mail ne semble pas valide.',true);emailInput.focus();return;}
+    btn.disabled=true;setAuthMessage('Envoi de la demande…');
+    let cooldown=false;
+    try{
+      const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:appRedirectUrl()});
+      if(error){
+        console.error(error);
+        if(error.status===429||/rate limit|security purposes|too many/i.test(error.message||''))setAuthMessage('Trop de demandes rapprochées. Patiente quelques minutes avant de réessayer.',true);
+        else setAuthMessage('La demande n\'a pas pu être envoyée pour le moment. Réessaie dans quelques minutes.',true);
+        return;
+      }
+      cooldown=true;
+      setAuthMessage('Si un compte existe pour cette adresse, un e-mail avec un lien pour choisir un nouveau mot de passe vient d\'être envoyé. Pense à regarder dans les indésirables. Le lien ne sert qu\'une fois et expire au bout d\'un moment.');
+    }catch(err){console.error(err);setAuthMessage('La demande n\'a pas pu être envoyée (connexion ?). Réessaie dans quelques minutes.',true);}
+    finally{
+      if(cooldown)setTimeout(()=>{btn.disabled=false;},RESET_COOLDOWN_S*1000);
+      else btn.disabled=false;
+    }
+  }
+  async function saveNewPassword(){
+    const btn=document.getElementById('recoverySaveBtn');if(btn.disabled)return;
+    const pwd=document.getElementById('recoveryPassword').value,confirmPwd=document.getElementById('recoveryConfirm').value;
+    if(pwd.length<6){setRecoveryMessage('Le mot de passe doit contenir au moins 6 caractères.','error');return;}
+    if(pwd!==confirmPwd){setRecoveryMessage('Les deux mots de passe ne sont pas identiques.','error');return;}
+    btn.disabled=true;setRecoveryMessage('Enregistrement…');
+    let data,error;
+    try{({data,error}=await supabaseClient.auth.updateUser({password:pwd}));}
+    catch(err){error=err;}
+    if(error){
+      console.error(error);btn.disabled=false;
+      const code=error.code||'',msg=error.message||'';
+      if(code==='same_password'||/different from the old/i.test(msg))setRecoveryMessage('Le nouveau mot de passe doit être différent de l\'ancien.','error');
+      else if(code==='weak_password'||/weak|at least/i.test(msg))setRecoveryMessage('Mot de passe refusé car trop faible. Choisis-en un plus long ou plus varié.','error');
+      else if(error.name==='AuthSessionMissingError'||/session|expired|jwt/i.test(code+' '+msg))setRecoveryMessage('Le lien de réinitialisation a expiré. Clique sur « Annuler », puis refais une demande avec « Mot de passe oublié ? ».','error');
+      else setRecoveryMessage('Le mot de passe n\'a pas pu être enregistré : '+msg,'error');
+      return;
+    }
+    leaveRecoveryMode();
+    document.getElementById('recoveryPassword').value='';document.getElementById('recoveryConfirm').value='';
+    showLoginPanel();
+    alert('Mot de passe modifié. Utilise-le désormais pour te connecter.');
+    const user=(data&&data.user)||((await supabaseClient.auth.getUser()).data||{}).user;
+    if(user)await onSignedIn(user);
+    else setAuthMessage('Mot de passe modifié. Connecte-toi avec ton nouveau mot de passe.');
+  }
+  async function cancelRecovery(){
+    leaveRecoveryMode();
+    document.getElementById('recoveryPassword').value='';document.getElementById('recoveryConfirm').value='';
+    showLoginPanel();
+    // La session ouverte par le lien est fermée : sans nouveau mot de passe, on revient à l'écran de connexion.
+    try{await supabaseClient.auth.signOut();}catch(err){console.error(err);}
+    state.user=null;
+    document.getElementById('appWrap').classList.add('auth-hidden');
+    document.getElementById('authGate').classList.remove('auth-hidden');
+    setAuthMessage('Mot de passe inchangé. Connecte-toi, ou refais une demande avec « Mot de passe oublié ? ».');
+  }
+
   async function signOut(){
     const {error}=await supabaseClient.auth.signOut();
     if(error){ console.error(error); alert('Erreur lors de la déconnexion : '+error.message); return; }
@@ -1074,6 +1193,8 @@
   }
 
   async function onSignedIn(user){
+    // V2.18 — session ouverte par un lien de réinitialisation : formulaire à la place de l'application.
+    if(recoveryMode){showRecoveryPanel(user);return;}
     state.user=user;
     document.getElementById('authGate').classList.add('auth-hidden');
     document.getElementById('appWrap').classList.remove('auth-hidden');
@@ -2056,21 +2177,39 @@
   document.getElementById('authSignupBtn').addEventListener('click',signUp);
   document.getElementById('logoutBtn').addEventListener('click',signOut);
   ['authEmail','authPassword'].forEach(id=>document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')signIn();}));
+  document.getElementById('authForgotBtn').addEventListener('click',sendPasswordReset);
+  document.getElementById('recoverySaveBtn').addEventListener('click',saveNewPassword);
+  document.getElementById('recoveryCancelBtn').addEventListener('click',cancelRecovery);
+  ['recoveryPassword','recoveryConfirm'].forEach(id=>document.getElementById(id).addEventListener('keydown',e=>{if(e.key==='Enter')saveNewPassword();}));
 
   // ---------------- INIT ----------------
   async function init(){
     document.getElementById('appWrap').classList.add('auth-hidden');
     document.getElementById('authGate').classList.remove('auth-hidden');
+    // V2.18 — lien d'e-mail expiré ou déjà utilisé (réinitialisation ou confirmation de compte).
+    if(AUTH_RETURN.error){
+      leaveRecoveryMode();
+      setAuthMessage(AUTH_RETURN.errorCode==='otp_expired'
+        ?'Ce lien a expiré ou a déjà été utilisé (il ne sert qu\'une fois). Pour réinitialiser ton mot de passe, saisis ton e-mail et refais une demande avec « Mot de passe oublié ? ».'
+        :'Ce lien n\'est pas valide. Pour réinitialiser ton mot de passe, saisis ton e-mail et refais une demande avec « Mot de passe oublié ? ».',true);
+    }
     const {data,error}=await supabaseClient.auth.getSession();
     if(error){console.error(error);setAuthMessage('Impossible de contacter Supabase : '+error.message,true);return;}
     if(data.session) await onSignedIn(data.session.user);
+    else if(recoveryMode){
+      // Lien de réinitialisation reçu, mais aucune session n'a pu être ouverte.
+      leaveRecoveryMode();
+      setAuthMessage('Ce lien de réinitialisation a expiré ou a déjà été utilisé. Saisis ton e-mail et refais une demande avec « Mot de passe oublié ? ».',true);
+    }
   }
+  // Pas d'appel Supabase « await » dans ce rappel (recommandation supabase-js) : uniquement de l'affichage.
   supabaseClient.auth.onAuthStateChange((event,session)=>{
-    if(event==='SIGNED_OUT'){state.user=null;document.getElementById('appWrap').classList.add('auth-hidden');document.getElementById('authGate').classList.remove('auth-hidden');}
+    if(event==='PASSWORD_RECOVERY'){recoveryMode=true;storeRecovery(true);showRecoveryPanel(session&&session.user);return;}
+    if(event==='SIGNED_OUT'){state.user=null;showLoginPanel();document.getElementById('appWrap').classList.add('auth-hidden');document.getElementById('authGate').classList.remove('auth-hidden');}
   });
   init();
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.17 -->
+<!-- Suivi Ravito v2.18 -->
 </html>
