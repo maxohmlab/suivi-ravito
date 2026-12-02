@@ -14,7 +14,7 @@ Historique des versions et principales évolutions du projet.
 - Onglet Aide (« Données & export ») et README mis à jour.
 
 ### Base de données
-- Aucune migration. Configuration à vérifier dans Supabase (Authentication) : URL de redirection autorisée, modèle d'e-mail « Reset Password », service d'envoi (SMTP) et limites d'envoi.
+- Aucune migration. Configuration Supabase (Authentication) vérifiée avant la mise en ligne : URL de redirection autorisée, modèle d'e-mail « Reset Password », service d'envoi (SMTP) et limites d'envoi. Parcours complet testé en production avec un compte de test.
 
 ## [V2.17] — 2026-12-01
 
