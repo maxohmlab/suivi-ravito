@@ -63,6 +63,12 @@ Pour créer en une fois les prévisions d'un plan (préparé par exemple avec un
 - **Tout ou rien** : toutes les lignes sont insérées en un seul appel, en type « Prévision », sans produits.
 - **« À compléter »** : une prévision sans produit ni apport complémentaire est signalée dans la liste et la bannière « Prochaine séance ». Elle n'est pas tracée à 0 g/h dans le graphique (sa cible reste sur la ligne pointillée), et la comparaison prévu → réalisé n'affiche pas d'écart d'apports pour elle.
 
+### Mot de passe oublié — V2.18
+- Lien **« Mot de passe oublié ? »** sur l'écran de connexion, à partir de l'adresse saisie dans le champ « Email ». Le message affiché après la demande ne révèle pas si un compte existe pour cette adresse.
+- L'e-mail de réinitialisation ramène vers l'application, qui affiche un formulaire « nouveau mot de passe » (avec confirmation, 6 caractères minimum) **à la place de l'application**, puis ouvre l'application une fois le mot de passe enregistré.
+- Un lien expiré ou déjà utilisé est signalé clairement, avec l'invitation à refaire une demande.
+- Configuration Supabase nécessaire : voir « Déploiement ».
+
 ### Graphique et progression
 - Visualisation des séances planifiées et réalisées.
 - Identification visuelle des séances planifiées et réalisées.
@@ -100,4 +106,4 @@ Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a b
 | [`003_sodium.sql`](sql/003_sodium.sql) | V2.14 | Profil de sudation (`profiles`), conditions de séance (`sessions`) ; `update_session_with_products` enregistre aussi l'objectif sodium et les conditions. |
 | [`004_extras.sql`](sql/004_extras.sql) | V2.16 | Apports complémentaires de la séance (`sessions.extra_cho_g`, `extra_sodium_mg`, `extra_caffeine_mg`) ; `update_session_with_products` les enregistre aussi. |
 
-La V2.17 (import CSV) ne nécessite aucune nouvelle migration : elle insère des lignes dans `sessions` avec les colonnes existantes.
+La V2.17 (import CSV) ne nécessite aucune nouvelle migration : elle insère des lignes dans `sessions` avec les colonnes existantes. La V2.18 (mot de passe oublié) non plus, mais elle demande une configuration dans Supabase (Authentication) : URL de redirection autorisée (`https://maxohmlab.github.io/suivi-ravito/`), modèle d'e-mail « Reset Password » et service d'envoi (SMTP).

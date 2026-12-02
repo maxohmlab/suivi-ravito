@@ -2,6 +2,20 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.18] — 2026-12-02
+
+### Mot de passe oublié
+- Lien **« Mot de passe oublié ? »** sur l'écran de connexion : il utilise l'adresse saisie dans le champ « Email » et appelle `resetPasswordForEmail`, avec un retour vers l'adresse de la page.
+- **Message neutre** après la demande : il ne révèle pas si un compte existe pour cette adresse. Le lien est désactivé pendant l'envoi, puis 60 s après une demande acceptée. Les demandes trop rapprochées (limite Supabase) ont leur propre message.
+- **Retour par le lien** : le mode récupération est repéré dans l'URL avant que Supabase ne la consomme, avec l'événement `PASSWORD_RECOVERY` en second filet. Le formulaire « nouveau mot de passe » (confirmation, 6 caractères minimum) s'affiche **à la place de l'application**, même si `init()` trouve une session. Il est conservé si la page est rechargée.
+- Enregistrement par `auth.updateUser`, bouton désactivé pendant l'envoi, puis ouverture directe de l'application. Messages en français pour un mot de passe identique à l'ancien, trop faible, ou une session de récupération expirée.
+- « Annuler » ferme la session ouverte par le lien et revient à l'écran de connexion.
+- **Lien expiré ou déjà utilisé** (`otp_expired`) : message clair sur l'écran de connexion, qui invite à refaire une demande.
+- Onglet Aide (« Données & export ») et README mis à jour.
+
+### Base de données
+- Aucune migration. Configuration à vérifier dans Supabase (Authentication) : URL de redirection autorisée, modèle d'e-mail « Reset Password », service d'envoi (SMTP) et limites d'envoi.
+
 ## [V2.17] — 2026-12-01
 
 ### Import de séances prévues (CSV)

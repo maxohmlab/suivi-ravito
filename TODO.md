@@ -2,19 +2,6 @@
 
 Pistes pour les prochaines versions. Leur priorité pourra évoluer selon les retours utilisateurs. L'historique des versions livrées est dans `CHANGELOG.md`.
 
-## Priorité haute
-
-### Mot de passe oublié
-- [ ] Lien « Mot de passe oublié ? » sur l'écran de connexion, qui appelle `supabaseClient.auth.resetPasswordForEmail` avec `redirectTo` vers l'URL de l'application.
-- [ ] Message neutre après la demande, qui ne révèle pas si un compte existe pour cette adresse.
-- [ ] Au retour par le lien reçu (événement `PASSWORD_RECOVERY` de `onAuthStateChange`), afficher un formulaire « nouveau mot de passe » avec confirmation (6 caractères minimum), puis appeler `auth.updateUser`.
-- [ ] Point d'attention : `init()` appelle `onSignedIn` dès qu'une session existe. En mode récupération, le formulaire doit s'afficher à la place de l'application.
-- [ ] Gérer un lien expiré ou déjà utilisé avec un message clair.
-- [ ] Désactiver le bouton pendant l'envoi.
-- [ ] Mettre à jour l'onglet Aide, le README et le CHANGELOG.
-- [ ] À vérifier dans Supabase : URL de redirection autorisée, modèle d'e-mail de réinitialisation, service d'envoi (SMTP) et limites d'envoi.
-- [ ] Tester avec un compte de test, sur la version en ligne.
-
 ## V3 — Fonctionnalités envisagées
 
 ### Bibliothèque de produits publics
