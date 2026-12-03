@@ -2,6 +2,11 @@
 
 Pistes pour les prochaines versions. Leur priorité pourra évoluer selon les retours utilisateurs. L'historique des versions livrées est dans `CHANGELOG.md`.
 
+## V2.x — Petites améliorations
+
+### Favoris — suite
+- [ ] Inclure les favoris dans l'export JSON (et les restaurer à l'import), y compris ceux portant sur des produits de référence.
+
 ## V3 — Fonctionnalités envisagées
 
 ### Bibliothèque de produits publics

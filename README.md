@@ -10,7 +10,7 @@ Application : https://maxohmlab.github.io/suivi-ravito/
 - Calcul des apports en glucides (CHO), sodium et caféine.
 - Comparaison des apports avec les objectifs définis.
 - Calcul des quantités et du rythme de prise à partir des produits sélectionnés. Les produits caféinés sont placés à partir de la mi-séance (V2.15).
-- Bibliothèque de produits personnalisable.
+- Bibliothèque de produits personnalisable, avec des favoris en tête de liste (V2.19).
 
 ### Séances planifiées et réalisées
 - Création de séances planifiées et enregistrement des apports réellement consommés.
@@ -33,7 +33,7 @@ Les plans archivés sont destinés à la consultation : les séances ne doivent 
 
 ### Objectif sodium — V2.14
 - **Profil de sudation**, commun à tous les plans : taux de sudation (L/h), sodium de la sueur (mg/L) et part à compenser (%).
-- **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main.
+- **Objectif sodium/h par séance**, suggéré par le calcul affiché *taux × sodium de la sueur × part à compenser × conditions* (frais ×0,8 · tempéré ×1 · chaud ×1,3) et toujours modifiable. Sans profil, l'objectif se saisit à la main, avec un repère générique affiché (V2.19) : fourchette courante 300–600 mg/h × coefficient des conditions, et son milieu (frais 240–480 / 360 · tempéré 300–600 / 450 · chaud 390–780 / 590 mg/h). Rien n'est pré-rempli.
 - Pourcentage de l'objectif dans les résultats, les listes de séances, la comparaison prévu → réalisé, le résumé Strava et le graphique. Zone verte entre 80 et 120 %.
 
 ### Copier pour l'IA — V2.15
@@ -69,6 +69,13 @@ Pour créer en une fois les prévisions d'un plan (préparé par exemple avec un
 - Un lien expiré ou déjà utilisé est signalé clairement, avec l'invitation à refaire une demande.
 - Configuration Supabase nécessaire : voir « Déploiement ».
 
+### Objectif total sur la séance — V2.19
+Dans les résultats, sous « CHO total » et « Sodium total » : objectif cumulé sur la séance (cible par heure × durée) et ce qu'il reste à prévoir, ou le dépassement (« Objectif 140 g · reste 50 g »). Couleur selon les mêmes zones que la jauge CHO/h (95–115 %) et le sodium/h (80–120 %).
+
+### Produits favoris — V2.19
+Étoile ☆/★ sur chaque produit de « Produits de la séance », y compris les produits de référence. Les favoris s'affichent dans un groupe **« ★ Favoris »** en tête de liste (retirés de leur catégorie) et en premier dans le calculateur rapide. Enregistrés dans la table `product_favorites` (migration 005), communs à tous les plans et appareils. Sans la migration, les étoiles sont masquées.
+Bouton **« ★ Favoris seulement »** pour masquer les autres produits ; un produit qui a une quantité dans la séance reste toujours visible. Réglage mémorisé dans le navigateur (par appareil).
+
 ### Graphique et progression
 - Visualisation des séances planifiées et réalisées.
 - Identification visuelle des séances planifiées et réalisées.
@@ -79,7 +86,7 @@ Pour créer en une fois les prévisions d'un plan (préparé par exemple avec un
 ### Partage et données
 - Génération d'un résumé copiable pour Strava, terminé par un lien vers l'application.
 - Résumé « Copier pour l'IA » d'une séance réalisée (voir plus haut).
-- Export complet des données en JSON : tous les plans (actif et archivés) avec leurs séances, les produits et le profil.
+- Export complet des données en JSON : tous les plans (actif et archivés) avec leurs séances, les produits et le profil (sans les favoris).
 - Export et import des produits personnels en JSON (compatible avec les fichiers de la V1). L'import ajoute uniquement les nouveaux produits, sans modifier la bibliothèque existante.
 - Authentification et stockage des données via Supabase.
 
@@ -91,13 +98,13 @@ Pour créer en une fois les prévisions d'un plan (préparé par exemple avec un
 
 ## Documentation
 - [`CHANGELOG.md`](CHANGELOG.md) : historique des versions.
-- [`TODO.md`](TODO.md) : pistes pour V3 et les versions suivantes.
+- [`TODO.md`](TODO.md) : pistes pour les prochaines versions (V2.x et V3).
 
 ## Déploiement
 L'application est une page HTML hébergée sur GitHub Pages et utilise Supabase pour l'authentification et la persistance des données. Une configuration Supabase valide est nécessaire pour exécuter l'application.
 
 ### Migrations SQL
-Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a besoin. Elles sont numérotées et doivent être exécutées dans l'ordre, dans le SQL Editor de Supabase, **avant** de déployer la version de la page qui les utilise.
+Le dossier [`sql/`](sql/) contient les fonctions, colonnes et tables Supabase dont l'application a besoin. Elles sont numérotées et doivent être exécutées dans l'ordre, dans le SQL Editor de Supabase, **avant** de déployer la version de la page qui les utilise.
 
 | Migration | Requise à partir de | Rôle |
 |---|---|---|
@@ -105,5 +112,6 @@ Le dossier [`sql/`](sql/) contient les fonctions Supabase dont l'application a b
 | [`002_create_next_plan.sql`](sql/002_create_next_plan.sql) | V2.13.3 | Archivage du plan actif et création du suivant en une seule transaction. |
 | [`003_sodium.sql`](sql/003_sodium.sql) | V2.14 | Profil de sudation (`profiles`), conditions de séance (`sessions`) ; `update_session_with_products` enregistre aussi l'objectif sodium et les conditions. |
 | [`004_extras.sql`](sql/004_extras.sql) | V2.16 | Apports complémentaires de la séance (`sessions.extra_cho_g`, `extra_sodium_mg`, `extra_caffeine_mg`) ; `update_session_with_products` les enregistre aussi. |
+| [`005_product_favorites.sql`](sql/005_product_favorites.sql) | V2.19 | Produits favoris : table `product_favorites` (utilisateur, produit), RLS « mes favoris seulement », suppression en cascade avec le produit. |
 
-La V2.17 (import CSV) ne nécessite aucune nouvelle migration : elle insère des lignes dans `sessions` avec les colonnes existantes. La V2.18 (mot de passe oublié) non plus, mais elle demande une configuration dans Supabase (Authentication) : URL de redirection autorisée (`https://maxohmlab.github.io/suivi-ravito/`), modèle d'e-mail « Reset Password » et service d'envoi (SMTP).
+La V2.17 (import CSV) ne nécessite aucune nouvelle migration : elle insère des lignes dans `sessions` avec les colonnes existantes. La V2.18 (mot de passe oublié) non plus, mais elle demande une configuration dans Supabase (Authentication) : URL de redirection autorisée (`https://maxohmlab.github.io/suivi-ravito/`), modèle d'e-mail « Reset Password » et service d'envoi (SMTP). La V2.19 nécessite la migration 005 (favoris).

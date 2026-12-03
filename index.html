@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <!-- Suivi Ravito V2.18 — mot de passe oublié (réinitialisation par e-mail). Base : V2.17. Aucune nouvelle migration (sql/004_extras.sql toujours requise). -->
+  <!-- Suivi Ravito V2.19 — objectif total CHO et sodium, repère sodium sans profil, produits favoris. Base : V2.18. Migration sql/005_product_favorites.sql requise. Migrations 001 à 004 toujours requises. -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<title>Suivi Ravito — v2.18 MaxOhmLab</title>
+<title>Suivi Ravito — v2.19 MaxOhmLab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -176,6 +176,16 @@
   .del-x{background:none;border:none;color:var(--text-dimmer);cursor:pointer;font-size:15px;padding:0 2px;margin-top:1px;}
   .edit-pencil{background:none;border:none;color:var(--text-dimmer);cursor:pointer;font-size:14px;padding:0 4px;flex:0 0 auto;margin-top:1px;}
   .edit-pencil:hover{color:var(--cho);}
+  /* V2.19 — favoris */
+  .fav-star{background:none;border:none;color:var(--text-dimmer);cursor:pointer;font-size:16px;line-height:1;padding:0 2px;flex:0 0 auto;margin-top:1px;}
+  .fav-star:hover{color:var(--warn);}
+  .fav-star.on{color:var(--warn);}
+  .fav-star:disabled{opacity:.5;cursor:wait;}
+  .cat-title.fav-title{color:var(--warn);}
+  .fav-filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:-4px 0 10px;font-size:12px;color:var(--text-dim);}
+  .fav-filter:empty{display:none;}
+  .fav-toggle{background:var(--surface-2);border:1px solid var(--border);color:var(--text-dim);border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer;}
+  .fav-toggle.on{border-color:var(--warn);color:var(--warn);font-weight:600;}
   .prod-row.editing{flex-direction:column;align-items:stretch;background:var(--surface-2);border-radius:var(--radius-sm);
     padding:11px;margin:4px 0;border-bottom:none;}
   .edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
@@ -503,8 +513,8 @@
           <div class="gauge-label" id="gaugeLabel">—</div>
         </div>
         <div class="stats">
-          <div class="stat cho"><div class="k">CHO total</div><div class="v" id="totCho">0 g</div></div>
-          <div class="stat na"><div class="k">Sodium total</div><div class="v" id="totNa">0 mg</div></div>
+          <div class="stat cho"><div class="k">CHO total</div><div class="v" id="totCho">0 g</div><div class="sub" id="totChoGoal"></div></div>
+          <div class="stat na"><div class="k">Sodium total</div><div class="v" id="totNa">0 mg</div><div class="sub" id="totNaGoal"></div></div>
           <div class="stat na"><div class="k">Sodium / h</div><div class="v" id="rateNa">0 mg</div><div class="sub" id="rateNaPct"></div></div>
           <div class="stat caf"><div class="k">Caféine</div><div class="v" id="totCaf">0 mg</div></div>
         </div>
@@ -525,6 +535,7 @@
 
     <div class="card">
       <h2>Produits de la séance <span class="n">04</span></h2>
+      <div id="favFilterBar" class="fav-filter"></div>
       <div id="productList"></div>
 
       <details class="custom-add" id="extrasBox">
@@ -646,7 +657,8 @@
         <li><b>Choisis ton cycle</b> dans le sélecteur « Mes plans ». Un seul plan est actif à la fois ; les plans terminés restent disponibles dans la liste avec la mention « archivé ».</li>
         <li><b>Crée un plan</b> avec « Clôturer et créer un plan » lorsque tu termines une préparation. Le plan actuel est archivé et un nouveau plan actif est créé. Les séances précédentes sont conservées et ne sont pas transférées au nouveau cycle.</li>
         <li><b>Consulte un plan archivé</b> en le sélectionnant dans la liste. Ses séances planifiées, son historique, ses comparaisons et son graphique restent consultables. Le formulaire de séance passe en lecture seule pour éviter toute modification accidentelle. Sélectionne le plan actif pour reprendre la planification.</li>
-        <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h, objectif sodium/h, conditions et produits envisagés. Enregistre — elle apparaît dans « Planifiées ».</li>
+        <li><b>Planifie une séance</b> dans l'onglet Séance (type « Prévision ») : semaine, date, durée, cible CHO/h, objectif sodium/h, conditions et produits envisagés. Dans les résultats, sous « CHO total » et « Sodium total », l'objectif de la séance (cible par heure × durée) indique ce qu'il reste à prévoir. Enregistre — elle apparaît dans « Planifiées ».</li>
+        <li><b>Marque tes produits habituels en favoris</b> : l'étoile ☆ à gauche d'un produit (les tiens comme ceux de référence) le place dans le groupe « ★ Favoris », en tête de la liste et du calculateur rapide. Clique sur ★ pour le retirer. Les favoris sont enregistrés sur ton compte, pour tous tes plans et appareils. Le bouton <b>« ★ Favoris seulement »</b> masque les autres produits ; un produit qui a déjà une quantité dans la séance reste affiché. Ce réglage est mémorisé sur chaque appareil.</li>
         <li><b>Importe un plan complet</b> (onglet Planifiées, « Importer des prévisions (CSV) ») : toutes les prévisions sont créées d'un coup, sans produits, et marquées « à compléter ». Ouvre ensuite chacune via « modifier » pour ajouter les produits envisagés. Voir la carte « Importer des prévisions » ci-dessous.</li>
         <li><b>Apports complémentaires</b> (bloc « Apports complémentaires (ravitos) » sous les produits) : saisis en total sur la séance les glucides, le sodium et la caféine pris en dehors de tes produits (ravitos, buffet, boisson…). Ils s'ajoutent aux totaux, aux valeurs par heure et aux pourcentages des objectifs. Laisse vide s'il n'y en a pas.</li>
         <li><b>Le jour J</b>, ouvre la prévision via « Modifier » dans l'onglet Planifiées, ajuste les quantités réellement prises, passe le type sur « Réalisé » et enregistre. La prévision d'origine est conservée pour la comparaison.</li>
@@ -659,6 +671,7 @@
     <div class="card">
       <h2>Cible CHO/h selon la durée</h2>
       <p>Sous la cible CHO, un repère s'affiche selon la durée saisie. Il ne pré-remplit pas la cible.</p>
+      <p>Dans les résultats, sous « CHO total » et « Sodium total », l'<b>objectif total de la séance</b> (cible par heure × durée) s'affiche avec ce qu'il reste à prévoir, ou le dépassement. Il tient compte des apports complémentaires.</p>
       <ul class="vigil">
         <li><b>Moins d'1 h :</b> un apport en glucides n'est généralement pas nécessaire. Si la séance est très intense, une petite quantité peut aider.</li>
         <li><b>1 h à 2 h 30 :</b> 30 à 60 g de glucides par heure, plutôt vers le bas à intensité modérée. Une seule source de glucides suffit à ce niveau, et des prises régulières sont souvent plus faciles à digérer.</li>
@@ -676,7 +689,7 @@
         <li>Le sodium consommé est comparé à l'objectif dans les résultats, l'historique, la comparaison « Prévu → Réalisé », le résumé Strava et le graphique (bouton « Sodium/h »).</li>
         <li>Zone verte entre 80 et 120 % de l'objectif : le besoin en sodium varie beaucoup d'une personne et d'un jour à l'autre, une précision plus fine serait trompeuse.</li>
         <li>Pour estimer ton taux de sudation : pèse-toi avant et après une sortie d'environ 1 h sans boire ; 1 kg perdu correspond à peu près à 1 L de sueur.</li>
-        <li><b>Sans profil ni test de sueur :</b> une fourchette souvent citée pour l'endurance est d'environ <b>300 à 600 mg de sodium par heure</b>, avec de grands écarts d'une personne à l'autre (la sueur contient d'environ 200 à plus de 2 000 mg/L de sodium). L'application ne pré-remplit volontairement aucun objectif : teste et ajuste à l'entraînement, jamais pour la première fois le jour de la course.</li>
+        <li><b>Sans profil ni test de sueur :</b> une fourchette souvent citée pour l'endurance est d'environ <b>300 à 600 mg de sodium par heure</b>, avec de grands écarts d'une personne à l'autre (la sueur contient d'environ 200 à plus de 2 000 mg/L de sodium). Sans profil, un <b>repère générique</b> s'affiche sous le champ : cette fourchette multipliée par le coefficient des conditions, avec son milieu (frais 240–480, milieu 360 · tempéré 300–600, milieu 450 · chaud 390–780, milieu 590 mg/h). Ce coefficient est une règle simple de l'application, pas une donnée scientifique, et l'objectif n'est jamais pré-rempli : teste et ajuste à l'entraînement, jamais pour la première fois le jour de la course.</li>
       </ul>
       <p class="hint" style="margin-top:10px;">⚠ Ces informations sont indicatives et ne remplacent pas un avis médical. Demande conseil à un médecin en cas d'hypertension, de maladie rénale ou cardiaque, ou de régime pauvre en sel. À l'effort, l'hyponatrémie (manque de sodium dans le sang) vient surtout d'une boisson excessive, au-delà de ce que l'on perd en sueur : bois selon la soif et tes pertes, pas « le plus possible ».</p>
     </div>
@@ -748,7 +761,7 @@
 
     <div class="card">
       <h2>Données &amp; export</h2>
-      <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil.</p>
+      <p>Tes produits, séances et paramètres sont automatiquement sauvegardés dans ton compte. Tu peux exporter un fichier JSON comme sauvegarde personnelle : il contient tous tes plans (actif et archivés) avec leurs séances, tes produits et ton profil. Tes favoris n'y figurent pas.</p>
       <p><b>Mot de passe oublié :</b> sur l'écran de connexion, saisis ton e-mail puis clique sur « Mot de passe oublié ? ». Tu reçois un e-mail avec un lien (pense à regarder dans les indésirables). Ce lien ne sert qu'une fois et expire au bout d'un moment. Il ouvre Suivi Ravito sur un formulaire où tu choisis ton nouveau mot de passe (6 caractères minimum, à saisir deux fois), puis tu arrives directement dans l'application. Si le lien a expiré, refais simplement une demande.</p>
       <p>Ta bibliothèque de produits personnels peut aussi être exportée ou importée seule, avec les boutons « Exporter mes produits » et « Importer des produits » de l'onglet Séance. L'import ajoute uniquement les nouveaux produits : les produits déjà présents (même nom et même unité) et les produits de référence sont ignorés, et ta bibliothèque existante n'est pas modifiée.</p>
       <p>Le bouton « Copier pour Strava » d'une séance réalisée copie un résumé de tes apports (avec le pourcentage de l'objectif sodium s'il est défini), terminé par un lien vers Suivi Ravito, à coller dans la description de ton activité.</p>
@@ -802,7 +815,7 @@
     const r=Math.round(n*Math.pow(10,d))/Math.pow(10,d);
     return r.toString().replace('.',',');
   }
-  const APP_VERSION='2.18';
+  const APP_VERSION='2.19';
   const APP_URL='https://maxohmlab.github.io/suivi-ravito/';
   // Durées : on arrondit d'abord le total en minutes, sinon 119,7 min s'affiche « 1h60 ».
   function fmtHM(min){
@@ -881,7 +894,7 @@
     sessions:[], products:[], plans:[], activePlan:null, selectedPlanId:null, settings:{planName:'',raceName:'',raceDate:''}, quantities:{},
     type:'plan', editingId:null, editingSessionId:null, editingSessionOriginalType:null,
     user:null, profile:null,
-    conditions:'tempere', naTargetManual:false, chartMetric:'cho'
+    conditions:'tempere', naTargetManual:false, chartMetric:'cho', favorites:new Set(), favoritesAvailable:false, favOnly:readFavOnly()
   };
 
   // ---------------- PROFILE / SETTINGS ----------------
@@ -935,6 +948,13 @@
     const formula=fmt(sp.rate,1)+' L/h × '+fmt(sp.na,0)+' mg/L × '+fmt(sp.pct,0)+' % × '+fmt(coef,1)+' ('+COND_LABEL[key]+(COND_COEF[cond]?'':', conditions non précisées')+') = '+fmt(value,0)+' mg/h';
     return {value,formula};
   }
+  // V2.19 — sans profil de sudation : repère générique, jamais pré-rempli. Fourchette souvent citée pour l'endurance
+  // (300–600 mg/h) × coefficient des conditions de l'application, arrondie à 10 mg/h ; milieu = 450 × coefficient.
+  const NA_GENERIC={min:300,max:600};
+  function genericNaRange(cond){
+    const key=COND_COEF[cond]?cond:'tempere',coef=COND_COEF[key],r=v=>Math.round(v*coef/10)*10;
+    return {key,known:!!COND_COEF[cond],min:r(NA_GENERIC.min),max:r(NA_GENERIC.max),mid:r((NA_GENERIC.min+NA_GENERIC.max)/2)};
+  }
   // Zones sodium (plus larges que pour les CHO) : vert 80–120 %, orange 60–80 % ou 120–150 %, rouge au-delà.
   function naZone(pct){if(pct==null)return null;if(pct>=80&&pct<=120)return 'good';if((pct>=60&&pct<80)||(pct>120&&pct<=150))return 'warn';return 'bad';}
   function choZone(pct){if(pct==null)return null;if(pct>=95&&pct<=115)return 'good';if((pct>=80&&pct<95)||(pct>115&&pct<=140))return 'warn';return 'bad';}
@@ -947,7 +967,7 @@
   function updateNaSuggestion(){
     const el=document.getElementById('naSuggestion'),input=document.getElementById('naTargetInput'),sug=suggestedNaTarget(state.conditions);
     const warn='<br>⚠ Ces informations sont indicatives et ne remplacent pas un avis médical.';
-    if(!sug){el.innerHTML='Pas de profil de sudation : saisis l\'objectif sodium à la main, ou <button class="link" type="button" id="openSweatBtn">renseigne ton profil</button> pour obtenir une suggestion.'+warn;}
+    if(!sug){const g=genericNaRange(state.conditions);el.innerHTML='Repère générique ('+COND_LABEL[g.key]+(COND_COEF[g.key]!==1?', ×'+fmt(COND_COEF[g.key],1):'')+(g.known?'':', conditions non précisées')+') : <b>'+fmt(g.min,0)+' à '+fmt(g.max,0)+' mg/h</b>, milieu '+fmt(g.mid,0)+' mg/h. Les besoins varient beaucoup d\'une personne à l\'autre. Rien n\'est pré-rempli : saisis ton objectif, ou <button class="link" type="button" id="openSweatBtn">renseigne ton profil</button> pour une suggestion personnelle.'+warn;}
     else{
       if(!state.naTargetManual&&isSelectedPlanActive())input.value=sug.value;
       const applied=readNaTarget()===sug.value||!isSelectedPlanActive();
@@ -1186,7 +1206,7 @@
     const {error}=await supabaseClient.auth.signOut();
     if(error){ console.error(error); alert('Erreur lors de la déconnexion : '+error.message); return; }
     state.user=null;
-    state.sessions=[]; state.products=[]; state.quantities={};
+    state.sessions=[]; state.products=[]; state.quantities={}; state.favorites=new Set(); state.favoritesAvailable=false;
     document.getElementById('appWrap').classList.add('auth-hidden');
     document.getElementById('authGate').classList.remove('auth-hidden');
     document.getElementById('userEmail').textContent='—';
@@ -1203,6 +1223,7 @@
       await loadProfileFromSupabase();
       await loadPlansFromSupabase();
       await loadProductsFromSupabase();
+      await loadFavoritesFromSupabase();
       await loadSessionsFromSupabase();
       await syncAllActualMetrics();
       await loadSessionsFromSupabase();
@@ -1252,6 +1273,35 @@
     const {data,error}=await supabaseClient.from('products').update(payload).eq('id',id).eq('user_id',state.user.id).select().single();
     if(error) throw error;
     return normalizeProduct(data);
+  }
+
+  // ---------------- FAVORIS (V2.19, migration sql/005) ----------------
+  // Table product_favorites (user_id, product_id) : marche aussi pour les produits de référence, communs à tous.
+  // Si la table est absente (migration non exécutée) ou illisible, les étoiles sont masquées et l'application
+  // fonctionne comme avant.
+  // Filtre « Favoris seulement » : mémorisé dans ce navigateur uniquement (pas en base).
+  // Clé en dur (pas de const) : readFavOnly() est appelée dès l'initialisation de state, plus haut dans le script.
+  function readFavOnly(){try{return localStorage.getItem('suiviRavito.favOnly')==='1';}catch(e){return false;}}
+  function setFavOnly(on){state.favOnly=!!on;try{localStorage.setItem('suiviRavito.favOnly',on?'1':'0');}catch(e){}renderProducts();}
+  async function loadFavoritesFromSupabase(){
+    const {data,error}=await supabaseClient.from('product_favorites').select('product_id');
+    if(error){console.warn('Favoris indisponibles (migration sql/005 exécutée ?) :',error.message);state.favorites=new Set();state.favoritesAvailable=false;return;}
+    state.favorites=new Set((data||[]).map(r=>r.product_id));state.favoritesAvailable=true;
+  }
+  async function toggleFavorite(id,btn){
+    if(!state.favoritesAvailable)return;
+    const isFav=state.favorites.has(id);if(btn)btn.disabled=true;
+    try{
+      if(isFav){
+        const {error}=await supabaseClient.from('product_favorites').delete().eq('product_id',id).eq('user_id',state.user.id);
+        if(error)throw error;state.favorites.delete(id);
+      }else{
+        const {error}=await supabaseClient.from('product_favorites').insert({user_id:state.user.id,product_id:id});
+        if(error&&error.code!=='23505')throw error; // 23505 = déjà en favori (autre onglet, double clic)
+        state.favorites.add(id);
+      }
+      renderProducts();renderSolverOptions();
+    }catch(err){console.error(err);alert('Impossible de modifier les favoris : '+err.message);if(btn)btn.disabled=false;}
   }
 
   async function deleteProduct(id){
@@ -1442,24 +1492,48 @@
 
   // ---------------- RENDER: PRODUCT LIST ----------------
   function renderProducts(){
-    const products=allProducts(),byCat={}; products.forEach(p=>(byCat[p.cat]=byCat[p.cat]||[]).push(p)); let html='';
+    const products=allProducts(),byCat={},favs=[]; let hidden=0;
+    // Filtre actif seulement s'il existe au moins un favori. Un produit avec une quantité (ou en cours de
+    // modification) reste toujours visible : rien de ce qui compte dans les totaux n'est caché.
+    const hasFavs=products.some(p=>isFavorite(p.id)),filterOn=state.favOnly&&hasFavs;
+    products.forEach(p=>{
+      if(isFavorite(p.id)){favs.push(p);return;}
+      if(filterOn&&!((state.quantities[p.id]||0)>0)&&state.editingId!==p.id){hidden++;return;}
+      (byCat[p.cat]=byCat[p.cat]||[]).push(p);
+    });
+    renderFavFilterBar(hasFavs,filterOn,hidden); let html='';
+    // V2.19 — favoris en tête, retirés de leur catégorie (un seul champ de quantité par produit).
+    if(favs.length){html+='<div class="cat-title fav-title">★ Favoris</div>';favs.forEach(p=>{html+=(state.editingId===p.id)?editRowHTML(p):normalRowHTML(p);});}
     CAT_ORDER.forEach(cat=>{ if(!byCat[cat]) return; html+='<div class="cat-title">'+esc(cat)+'</div>'; byCat[cat].forEach(p=>{html+=(state.editingId===p.id)?editRowHTML(p):normalRowHTML(p);}); });
     document.getElementById('productList').innerHTML=html; bindProductListEvents(); applySessionEditability();
   }
+  function renderFavFilterBar(hasFavs,filterOn,hidden){
+    const bar=document.getElementById('favFilterBar');
+    if(!hasFavs){bar.innerHTML='';return;}
+    bar.innerHTML='<button type="button" class="fav-toggle'+(filterOn?' on':'')+'" id="favOnlyBtn" aria-pressed="'+filterOn+'">★ Favoris seulement</button>'
+      +(filterOn&&hidden?'<span>'+hidden+' produit'+(hidden>1?'s':'')+' masqué'+(hidden>1?'s':'')+' · <button type="button" class="link" id="favShowAllBtn">tout afficher</button></span>':'');
+  }
+  function isFavorite(id){return state.favoritesAvailable&&state.favorites.has(id);}
+  function favStarHTML(p){
+    if(!state.favoritesAvailable)return '';
+    const on=state.favorites.has(p.id);
+    return '<button type="button" class="fav-star'+(on?' on':'')+'" data-fav="'+p.id+'" title="'+(on?'Retirer des favoris':'Ajouter aux favoris')+'" aria-pressed="'+on+'">'+(on?'★':'☆')+'</button>';
+  }
   function normalRowHTML(p){
     const qty=state.quantities[p.id]||0;
-    return '<div class="prod-row"><div class="prod-info"><div class="prod-name">'+esc(p.name)+(p.isDefault?'<span class="prod-ref">référence</span>':'')+'</div><div class="prod-meta">'+esc(p.unit)+' · <span class="m-cho">'+p.cho+'g CHO</span> · <span class="m-na">'+p.na+'mg Na</span>'+(p.caf?' · <span class="m-caf">'+p.caf+'mg caf</span>':'')+'</div>'+(p.note?'<div class="prod-note">⚠ '+esc(p.note)+'</div>':'')+'</div><div class="qty-group"><button type="button" data-act="dec" data-id="'+p.id+'">–</button><input type="number" step="0.5" min="0" value="'+qty+'" data-id="'+p.id+'" class="qty-input"><button type="button" data-act="inc" data-id="'+p.id+'">+</button></div>'+(p.isDefault?'':'<button class="edit-pencil" data-edit="'+p.id+'" title="Modifier les valeurs">✎</button><button class="del-x" data-del="'+p.id+'" title="Supprimer ce produit">✕</button>')+'</div>';
+    return '<div class="prod-row">'+favStarHTML(p)+'<div class="prod-info"><div class="prod-name">'+esc(p.name)+(p.isDefault?'<span class="prod-ref">référence</span>':'')+'</div><div class="prod-meta">'+esc(p.unit)+' · <span class="m-cho">'+p.cho+'g CHO</span> · <span class="m-na">'+p.na+'mg Na</span>'+(p.caf?' · <span class="m-caf">'+p.caf+'mg caf</span>':'')+'</div>'+(p.note?'<div class="prod-note">⚠ '+esc(p.note)+'</div>':'')+'</div><div class="qty-group"><button type="button" data-act="dec" data-id="'+p.id+'">–</button><input type="number" step="0.5" min="0" value="'+qty+'" data-id="'+p.id+'" class="qty-input"><button type="button" data-act="inc" data-id="'+p.id+'">+</button></div>'+(p.isDefault?'':'<button class="edit-pencil" data-edit="'+p.id+'" title="Modifier les valeurs">✎</button><button class="del-x" data-del="'+p.id+'" title="Supprimer ce produit">✕</button>')+'</div>';
   }
   function editRowHTML(p){
     return '<div class="prod-row editing"><div class="edit-grid"><div class="ef ef-full"><label>Nom</label><input type="text" class="ef-name" value="'+esc(p.name)+'"></div><div class="ef ef-full"><label>Catégorie</label><select class="ef-cat">'+catOptionsHTML(p.cat)+'</select></div><div class="ef"><label>Unité</label><input type="text" class="ef-unit" value="'+esc(p.unit)+'"></div><div class="ef"><label>CHO g</label><input type="number" step="0.1" class="ef-cho" value="'+p.cho+'"></div><div class="ef"><label>Na mg</label><input type="number" step="1" class="ef-na" value="'+p.na+'"></div><div class="ef"><label>Caf mg</label><input type="number" step="1" class="ef-caf" value="'+p.caf+'"></div><div class="ef ef-full"><label>Remarque</label><input type="text" class="ef-note" value="'+esc(p.note||'')+'" placeholder="ex: sodium non confirmé"></div></div><div class="edit-actions"><button class="btn small" data-save="'+p.id+'">Enregistrer</button><button class="btn ghost small" data-cancel="'+p.id+'">Annuler</button></div></div>';
   }
   function bindProductListEvents(){
+    document.querySelectorAll('[data-fav]').forEach(btn=>btn.addEventListener('click',e=>{const b=e.currentTarget;toggleFavorite(b.getAttribute('data-fav'),b);}));
     document.querySelectorAll('.qty-input').forEach(inp=>inp.addEventListener('input',e=>{state.quantities[e.target.getAttribute('data-id')]=parseFloat(e.target.value)||0;updateSummary();}));
     document.querySelectorAll('[data-act]').forEach(btn=>btn.addEventListener('click',e=>{const id=e.currentTarget.getAttribute('data-id'),act=e.currentTarget.getAttribute('data-act'),cur=state.quantities[id]||0,next=act==='inc'?cur+1:Math.max(0,cur-1);state.quantities[id]=next;const input=document.querySelector('.qty-input[data-id="'+id+'"]');if(input)input.value=next;updateSummary();}));
     document.querySelectorAll('[data-del]').forEach(btn=>btn.addEventListener('click',async e=>{
       const id=e.currentTarget.getAttribute('data-del'),prod=state.products.find(p=>p.id===id); if(!prod||prod.isDefault)return;
       if(!confirm('Supprimer "'+prod.name+'" ?'))return;
-      try{ await deleteProduct(id); state.products=state.products.filter(p=>p.id!==id); delete state.quantities[id]; renderProducts(); renderSolverOptions(); updateSummary(); }
+      try{ await deleteProduct(id); state.products=state.products.filter(p=>p.id!==id); delete state.quantities[id]; state.favorites.delete(id); renderProducts(); renderSolverOptions(); updateSummary(); }
       catch(err){
         console.error(err);
         if(isProductInUseError(err))alert('« '+prod.name+' » est utilisé dans au moins une séance (plans archivés compris) : il ne peut pas être supprimé sans fausser l\'historique.\n\nTu peux toujours modifier sa fiche avec ✎.');
@@ -1484,20 +1558,30 @@
     try{const p=await insertProduct({name,cat,unit,cho,na,caf,note});state.products.push(p);document.getElementById('cpName').value='';document.getElementById('cpCho').value='';document.getElementById('cpNa').value='';document.getElementById('cpCaf').value='';document.getElementById('cpNote').value='';renderProducts();renderSolverOptions();}
     catch(err){console.error(err);alert('Impossible d\'ajouter ce produit : '+err.message);}
   });
+  document.getElementById('favFilterBar').addEventListener('click',e=>{if(e.target.id==='favOnlyBtn')setFavOnly(!state.favOnly);else if(e.target.id==='favShowAllBtn')setFavOnly(false);});
   document.getElementById('restoreDefaultsBtn').addEventListener('click',async()=>{try{await loadProductsFromSupabase();renderProducts();renderSolverOptions();updateSummary();alert('Bibliothèque de produits actualisée.');}catch(err){alert('Impossible d\'actualiser les produits : '+err.message);}});
 
   // ---------------- SOLVER ----------------
-  function renderSolverOptions(){const sel=document.getElementById('solverProduct');sel.innerHTML=allProducts().map(p=>'<option value="'+p.id+'">'+esc(p.name)+' ('+p.cho+'g CHO/'+esc(p.unit)+')</option>').join('');}
-  document.getElementById('solverBtn').addEventListener('click',()=>{const id=document.getElementById('solverProduct').value,p=allProducts().find(x=>x.id===id),target=parseFloat(document.getElementById('targetInput').value),dur=durationMinutes(),resEl=document.getElementById('solverResult');if(!p||!target||target<=0||dur<=0){resEl.textContent='Renseigne une cible (g/h) et une durée avant de calculer.';return;}if(p.cho<=0){resEl.textContent=p.name+' n\'apporte pas de glucides — choisis un produit énergétique.';return;}const extraCho=readExtras().cho||0,totalTargetCho=Math.max(0,target*(dur/60)-extraCho);if(totalTargetCho<=0){resEl.textContent='Les apports complémentaires couvrent déjà la cible sur la durée saisie.';return;}const count=Math.ceil(totalTargetCho/p.cho*2)/2,interval=dur/count;state.quantities[p.id]=count;const input=document.querySelector('.qty-input[data-id="'+p.id+'"]');if(input)input.value=count;updateSummary();resEl.innerHTML='→ <b style="color:var(--cho)">'+fmt(count,1)+'</b> '+esc(p.unit)+' de "'+esc(p.name)+'" pour '+fmt(totalTargetCho,0)+' g CHO sur '+Math.round(dur)+' min'+(extraCho>0?' (cible moins '+fmt(extraCho,0)+' g d\'apports complémentaires)':'')+' — soit environ 1 prise toutes les <b>'+fmt(interval,0)+' min</b>. Quantité ajoutée à la séance.';});
+  function renderSolverOptions(){const sel=document.getElementById('solverProduct'),prev=sel.value,list=allProducts().slice().sort((a,b)=>isFavorite(b.id)-isFavorite(a.id));sel.innerHTML=list.map(p=>'<option value="'+p.id+'">'+(isFavorite(p.id)?'★ ':'')+esc(p.name)+' ('+p.cho+'g CHO/'+esc(p.unit)+')</option>').join('');if(prev&&list.some(p=>p.id===prev))sel.value=prev;}
+  document.getElementById('solverBtn').addEventListener('click',()=>{const id=document.getElementById('solverProduct').value,p=allProducts().find(x=>x.id===id),target=parseFloat(document.getElementById('targetInput').value),dur=durationMinutes(),resEl=document.getElementById('solverResult');if(!p||!target||target<=0||dur<=0){resEl.textContent='Renseigne une cible (g/h) et une durée avant de calculer.';return;}if(p.cho<=0){resEl.textContent=p.name+' n\'apporte pas de glucides — choisis un produit énergétique.';return;}const extraCho=readExtras().cho||0,totalTargetCho=Math.max(0,target*(dur/60)-extraCho);if(totalTargetCho<=0){resEl.textContent='Les apports complémentaires couvrent déjà la cible sur la durée saisie.';return;}const count=Math.ceil(totalTargetCho/p.cho*2)/2,interval=dur/count;state.quantities[p.id]=count;const input=document.querySelector('.qty-input[data-id="'+p.id+'"]');if(input)input.value=count;else renderProducts();updateSummary();resEl.innerHTML='→ <b style="color:var(--cho)">'+fmt(count,1)+'</b> '+esc(p.unit)+' de "'+esc(p.name)+'" pour '+fmt(totalTargetCho,0)+' g CHO sur '+Math.round(dur)+' min'+(extraCho>0?' (cible moins '+fmt(extraCho,0)+' g d\'apports complémentaires)':'')+' — soit environ 1 prise toutes les <b>'+fmt(interval,0)+' min</b>. Quantité ajoutée à la séance.';});
 
   // ---------------- SUMMARY / TIMING ----------------
+  // V2.19 — objectif total sur la séance = cible par heure × durée, avec ce qui reste à prévoir (ou le dépassement).
+  // Couleur selon les mêmes zones que la jauge CHO/h et le sodium/h (le % du total = le % par heure).
+  function totalGoalHtml(total,rate,hours,unit,zoneFn){
+    if(!(rate>0))return '';
+    if(!(hours>0))return 'Objectif : renseigne la durée';
+    const goal=Math.round(rate*hours),diff=Math.round(goal-total),col=zoneCss(zoneFn(goal>0?total/goal*100:null));
+    const rest=diff>0?'reste '+fmt(diff,0)+' '+unit:(diff<0?'+'+fmt(-diff,0)+' '+unit:'atteint');
+    return 'Objectif '+fmt(goal,0)+' '+unit+' · <b style="color:'+col+'">'+rest+'</b>';
+  }
   function updateSummary(){
     updateNaSuggestion();
     document.getElementById('choHint').textContent=choHintText(durationMinutes());
     const ex=readExtras();
     let cho=ex.cho||0,na=ex.na||0,caf=ex.caf||0; allProducts().forEach(p=>{const q=state.quantities[p.id]||0;cho+=q*p.cho;na+=q*p.na;caf+=q*p.caf;});
     const dur=durationMinutes(),hours=dur/60,choH=hours>0?cho/hours:0,naH=hours>0?na/hours:0,target=parseFloat(document.getElementById('targetInput').value);
-    document.getElementById('totCho').textContent=fmt(cho,0)+' g';document.getElementById('totNa').textContent=fmt(na,0)+' mg';document.getElementById('rateNa').textContent=hours>0?fmt(naH,0)+' mg/h':'—';{const naT=readNaTarget(),el=document.getElementById('rateNaPct');if(naT&&hours>0){const p=naH/naT*100;el.innerHTML='<b style="color:'+zoneCss(naZone(p))+'">'+fmt(p,0)+' %</b> de l\'objectif ('+naT+' mg/h)';}else el.textContent=naT?'':'Aucun objectif sodium';}document.getElementById('totCaf').textContent=fmt(caf,0)+' mg';document.getElementById('gaugeVal').textContent=fmt(choH,0);
+    document.getElementById('totCho').textContent=fmt(cho,0)+' g';document.getElementById('totNa').textContent=fmt(na,0)+' mg';document.getElementById('rateNa').textContent=hours>0?fmt(naH,0)+' mg/h':'—';{const naT=readNaTarget(),el=document.getElementById('rateNaPct');if(naT&&hours>0){const p=naH/naT*100;el.innerHTML='<b style="color:'+zoneCss(naZone(p))+'">'+fmt(p,0)+' %</b> de l\'objectif ('+naT+' mg/h)';}else el.textContent=naT?'':'Aucun objectif sodium';}document.getElementById('totChoGoal').innerHTML=totalGoalHtml(cho,target,hours,'g',choZone);document.getElementById('totNaGoal').innerHTML=totalGoalHtml(na,readNaTarget(),hours,'mg',naZone);document.getElementById('totCaf').textContent=fmt(caf,0)+' mg';document.getElementById('gaugeVal').textContent=fmt(choH,0);
     const gauge=document.getElementById('gauge'),label=document.getElementById('gaugeLabel');
     if(target&&target>0){const pctOfTarget=choH/target*100,ringPct=Math.max(2,Math.min(100,pctOfTarget));gauge.style.setProperty('--pct',ringPct);let color='var(--bad)';if(pctOfTarget>=95&&pctOfTarget<=115)color='var(--good)';else if((pctOfTarget>=80&&pctOfTarget<95)||(pctOfTarget>115&&pctOfTarget<=140))color='var(--warn)';gauge.style.setProperty('--ring',color);label.innerHTML=fmt(pctOfTarget,0)+'% de la cible ('+target+' g/h)';}else{gauge.style.setProperty('--pct',Math.min(100,choH/90*100));gauge.style.setProperty('--ring','var(--text-dimmer)');label.textContent='Aucune cible définie';}
     renderTimingPlan();
@@ -2211,5 +2295,5 @@
 })();
 </script>
 </body>
-<!-- Suivi Ravito v2.18 -->
+<!-- Suivi Ravito v2.19 -->
 </html>

@@ -2,6 +2,36 @@
 
 Historique des versions et principales évolutions du projet.
 
+## [V2.19] — 2026-12-03
+
+### Objectif total sur la séance
+- Cadre **Résultats** : sous « CHO total », l'objectif cumulé sur la séance (cible CHO g/h × durée, arrondi au gramme) et ce qu'il reste à prévoir, ou le dépassement : « Objectif 140 g · reste 50 g », « +12 g » ou « atteint ».
+- Pareil sous « Sodium total » quand un objectif sodium mg/h est saisi.
+- Couleur de « reste / + » selon les zones existantes : CHO vert entre 95 et 115 %, sodium entre 80 et 120 %. Apports complémentaires inclus dans le total.
+- Sans durée : « Objectif : renseigne la durée ». Sans cible : rien n'est affiché sous le total.
+- Affiché pour une nouvelle séance comme en modification (prévision, « à compléter », réalisée).
+- Onglet Aide et README mis à jour.
+
+### Repère sodium sans profil de sudation
+- Sans profil, la ligne sous « Objectif sodium » affiche un **repère générique** selon les conditions choisies : fourchette courante 300–600 mg/h × coefficient (frais ×0,8 · tempéré ×1 · chaud ×1,3), arrondie à 10 mg/h, avec son milieu. Frais 240–480 (milieu 360) · tempéré 300–600 (450) · chaud 390–780 (590) mg/h.
+- Mis à jour à chaque changement de conditions. Sans conditions, repère « tempéré » avec la mention « conditions non précisées ».
+- **Rien n'est pré-rempli** et il n'y a pas de bouton « utiliser » : même principe que le repère CHO/h (V2.16). Lien vers le profil de sudation pour une suggestion personnelle, et avertissement médical conservé.
+- Onglet Aide (« Objectif sodium ») et README mis à jour.
+
+### Produits favoris
+- Étoile **☆/★** à gauche de chaque produit de « Produits de la séance », produits de référence compris.
+- Les favoris s'affichent dans un groupe **« ★ Favoris »** en tête de liste et sont retirés de leur catégorie (un seul champ de quantité par produit). Ils remontent aussi en premier, marqués ★, dans le calculateur rapide (le produit choisi reste sélectionné).
+- Enregistrés sur le compte (table `product_favorites`), communs à tous les plans et appareils. Disponibles aussi sur un plan archivé : les favoris concernent la bibliothèque, pas la séance.
+- Si la table est absente ou illisible, les étoiles sont masquées et l'application fonctionne comme avant.
+- Bouton **« ★ Favoris seulement »** au-dessus de la liste, affiché dès qu'il existe un favori : masque les produits non favoris, avec le nombre de produits masqués et un lien « tout afficher ».
+- Un produit non favori qui a une quantité dans la séance (séance ouverte via « modifier », produit ajouté par le calculateur rapide) **reste toujours visible** : rien de ce qui compte dans les totaux n'est caché. La liste est recalculée à l'affichage, pas à chaque saisie : un produit remis à 0 reste visible jusqu'au prochain affichage.
+- État du filtre mémorisé dans le navigateur (`localStorage`, par appareil), sans migration. Sans aucun favori, le filtre est ignoré.
+- Les favoris ne sont pas inclus dans l'export JSON.
+- Onglet Aide (« Comment utiliser cet outil », « Données & export ») et README mis à jour.
+
+### Base de données
+- **Migration [`sql/005_product_favorites.sql`](sql/005_product_favorites.sql)**, exécutée et vérifiée avant la mise en ligne (types `uuid` contrôlés en lecture seule, RLS active, trois policies présentes) : table `product_favorites` (`user_id`, `product_id`, `created_at`, clé primaire sur le couple), suppression en cascade avec le produit ou le compte. RLS : lecture, ajout et suppression de ses propres favoris uniquement ; ajout limité aux produits visibles (les siens et ceux de référence). Droits retirés à `anon`.
+
 ## [V2.18] — 2026-12-02
 
 ### Mot de passe oublié
